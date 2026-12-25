@@ -1,3 +1,14 @@
+// Desktop-site mode can give a touch phone a 980px layout viewport.
+const touchInput=matchMedia('(any-pointer: coarse)');
+function setPhoneLayout(){
+ const w=window.innerWidth;
+ const smallScreen=Math.min(screen.width,screen.height)<=600;
+ const touchPhone=navigator.maxTouchPoints>0&&(touchInput.matches||smallScreen);
+ document.documentElement.classList.toggle('touch-phone',touchPhone&&w<=1200);
+}
+setPhoneLayout();
+window.addEventListener('resize',setPhoneLayout);
+touchInput.addEventListener('change',setPhoneLayout);
 const root=document.querySelector('#app');
 let timer;
 const get=id=>document.getElementById(id);
