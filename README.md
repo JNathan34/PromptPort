@@ -2,6 +2,13 @@
 
 A self-hosted bridge between an OpenAI-compatible app and a signed-in Codex agent. It has a web dashboard for account setup, ChatGPT connection, and scoped app keys. This is an early single-admin prototype.
 
+## Start here
+
+- [Install, update, and troubleshoot](docs/install.md)
+- [Connect Open WebUI or another compatible app](docs/clients.md)
+- [Understand and export token usage](docs/usage.md)
+- [Changelog](CHANGELOG.md)
+
 ## Install on your home server
 
 Import `compose.yaml` into a Docker Compose manager that can build from this Git repository. In its environment settings, set **PP_LAN_BIND_IP** to your server’s private LAN address. The default host port is **8787**; change **PP_LAN_HOST_PORT** if you need another port. If you leave the IP unset, the dashboard is bound only to localhost.

@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.4
+- Per-key token counts, 7/30-day history and CSV export.
+- Reported counts and estimates are labelled separately; no retroactive estimates.
+- Reports native usage to compatible non-streaming and streaming clients.
+- Expanded installation, update, troubleshooting and client documentation.
+
+## 0.1.3
+- Dashboard improvements, per-key chat activity, and Codex allowance windows.
+- Dedicated API keys, client setup and settings views.

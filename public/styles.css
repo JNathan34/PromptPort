@@ -68,3 +68,21 @@ dialog label{display:block;margin:12px 0 5px}dialog form button,#newSecret butto
  tbody td[data-label]::before{content:attr(data-label);text-align:left;color:var(--mut);font-size:.84em;white-space:nowrap}
  .compact-btn{min-height:38px}.rail nav a{font-size:.87rem;padding:.35rem .48rem}
 }
+
+.stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.key-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+#key-usage-dialog{width:min(calc(100% - 28px),620px)}
+.usage-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.usage-tools label{margin:0}.usage-tools select{width:auto;min-height:36px}
+.usage-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--rail);border-radius:9px;padding:10px;margin:10px 0}
+.usage-stats div{padding:4px;min-width:0}.usage-stats dt{color:var(--mut);font-size:.88rem}.usage-stats dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+.usage-days td,.usage-days th{padding:7px;font-size:.86em}
+#copy-setup{margin-top:12px}
+@media(max-width:740px){
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stats div:nth-child(3){border-left:0}
+ .stats div:nth-child(n+3){border-top:1px solid var(--line)}
+ .key-actions{justify-content:flex-start}
+ .usage-days{display:table}.usage-days thead{display:table-header-group;position:static;width:auto;height:auto;margin:0;clip:auto;overflow:visible}
+ .usage-days tbody{display:table-row-group}.usage-days tr{display:table-row}.usage-days th,.usage-days td{display:table-cell;padding:7px;font-size:.76em}.usage-days td{border-bottom:1px solid var(--line)}
+}

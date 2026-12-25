@@ -7,6 +7,7 @@ import {Secret,TOTP} from 'otpauth';
 import QR from 'qrcode';
 import {isIP} from 'node:net';
 import {runner} from './runner.mjs';
+import {standardUsage} from './token-usage.mjs';
 process.umask(0o077);
 const data=resolve(process.env.PP_DATA||'./data');mkdirSync(data,{recursive:true,mode:0o700});
 const db=new DatabaseSync(join(data,'promptport.db'));db.exec(`
@@ -15,11 +16,35 @@ CREATE TABLE IF NOT EXISTS admin(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT, 
 CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, expires INTEGER, pending TEXT);
 CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, digest TEXT UNIQUE, name TEXT, scope TEXT, created INTEGER, revoked INTEGER,last_used INTEGER,requests INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS day_counts(day TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS key_token_days(
+ key_id TEXT NOT NULL, day TEXT NOT NULL,
+ reported_input INTEGER NOT NULL DEFAULT 0,reported_output INTEGER NOT NULL DEFAULT 0,
+ estimated_input INTEGER NOT NULL DEFAULT 0,estimated_output INTEGER NOT NULL DEFAULT 0,
+ cached_input INTEGER NOT NULL DEFAULT 0, reasoning_output INTEGER NOT NULL DEFAULT 0,
+ reported_turns INTEGER NOT NULL DEFAULT 0, estimated_turns INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(key_id,day)
+);
 `);
 const keyColumns=new Set(db.prepare('PRAGMA table_info(keys)').all().map(x=>x.name));
 if(!keyColumns.has('last_used'))db.exec('ALTER TABLE keys ADD COLUMN last_used INTEGER');
 if(!keyColumns.has('requests'))db.exec('ALTER TABLE keys ADD COLUMN requests INTEGER NOT NULL DEFAULT 0');
 const today=()=>new Date().toISOString().slice(0,10);
+function recordUsage(id,t,day){
+ if(!t)return;
+ const native=t.source==='reported';
+ db.prepare(`INSERT INTO key_token_days(key_id,day,reported_input,reported_output,estimated_input,estimated_output,cached_input,reasoning_output,reported_turns,estimated_turns)
+  VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(key_id,day) DO UPDATE SET
+  reported_input=reported_input+excluded.reported_input,reported_output=reported_output+excluded.reported_output,
+  estimated_input=estimated_input+excluded.estimated_input,estimated_output=estimated_output+excluded.estimated_output,
+  cached_input=cached_input+excluded.cached_input,reasoning_output=reasoning_output+excluded.reasoning_output,
+  reported_turns=reported_turns+excluded.reported_turns,estimated_turns=estimated_turns+excluded.estimated_turns`)
+  .run(id,day,native?t.input:0,native?t.output:0,native?0:t.input,native?0:t.output,t.cached,t.reasoning,native?1:0,native?0:1);
+}
+const tokenTotals=`coalesce(sum(reported_input),0) AS reportedInput,coalesce(sum(reported_output),0) AS reportedOutput,
+ coalesce(sum(estimated_input),0) AS estimatedInput,coalesce(sum(estimated_output),0) AS estimatedOutput,
+ coalesce(sum(cached_input),0) AS cachedInput,coalesce(sum(reasoning_output),0) AS reasoningOutput,
+ coalesce(sum(reported_turns),0) AS reportedTurns,coalesce(sum(estimated_turns),0) AS estimatedTurns`;
+
 const run=runner(data);
 const publicOrigin=process.env.PP_ORIGIN ? new URL(process.env.PP_ORIGIN) : null;
 const pinnedLocal=process.env.PP_LAN_ORIGIN ? new URL(process.env.PP_LAN_ORIGIN) : null;
@@ -105,6 +130,7 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
      activeKeys:db.prepare('SELECT count(*) AS n FROM keys WHERE revoked IS NULL').get().n,
      callsToday:db.prepare('SELECT completed FROM day_counts WHERE day=?').get(today())?.completed||0,
      lifetimeCalls:db.prepare('SELECT coalesce(sum(requests),0) AS n FROM keys').get().n,
+     tokensToday:db.prepare('SELECT '+tokenTotals+' FROM key_token_days WHERE day=?').get(today()),
     });
    }
    if(m==='GET'&&path==='/admin/provider/usage'){
@@ -127,7 +153,22 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
     rate('device',4,300000);try{const d=await run.begin();return send(res,{...d,qr:await QR.toDataURL(d.url)});}catch{throw fail(503,'PromptPort could not get a sign-in code from OpenAI. Your account has not been checked yet. Try again in a moment.');}
    }
    if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();return send(res,{ok:true});}
-   if(m==='GET'&&path==='/admin/keys')return send(res,db.prepare('SELECT id,name,scope,created,revoked,last_used AS lastUsed,requests FROM keys ORDER BY (revoked IS NOT NULL),created DESC LIMIT 200').all());
+   if(m==='GET'&&path==='/admin/keys'){
+    const ks=db.prepare('SELECT id,name,scope,created,revoked,last_used AS lastUsed,requests FROM keys ORDER BY (revoked IS NOT NULL),created DESC LIMIT 200').all();
+    const totals=db.prepare('SELECT key_id,'+tokenTotals+' FROM key_token_days GROUP BY key_id').all();
+    const byId=new Map(totals.map(({key_id,...tokens})=>[key_id,tokens]));
+    return send(res,ks.map(k=>({...k,tokens:byId.get(k.id)||null})));
+   }
+   const keyDetail=/^\/admin\/keys\/([0-9a-f-]{36})\/usage$/.exec(path);
+   if(m==='GET'&&keyDetail){
+    const id=keyDetail[1];const key=db.prepare('SELECT id,name,scope,created,revoked FROM keys WHERE id=?').get(id);
+    if(!key)throw fail(404,'Key not found.');
+    const range=new URL(req.url,'http://localhost').searchParams.get('days')==='7'?7:30;
+    const first=new Date(Date.now()-(range-1)*86400000).toISOString().slice(0,10);
+    const rows=db.prepare('SELECT day,'+tokenTotals+' FROM key_token_days WHERE key_id=? AND day>=? GROUP BY day ORDER BY day DESC').all(id,first);
+    const totals=db.prepare('SELECT '+tokenTotals+' FROM key_token_days WHERE key_id=? AND day>=?').get(id,first);
+    return send(res,{key,range,first,through:today(),rows,totals});
+   }
    if(m==='POST'&&path==='/admin/keys'){
     const b=await body(req);if(typeof b.name!=='string'||b.name.trim().length<1||b.name.length>64||!['chat','models'].includes(b.scope))throw fail(400,'Set a name and valid permission.');
     if(db.prepare('SELECT count(*) AS n FROM keys WHERE revoked IS NULL').get().n>=50)throw fail(409,'Revoke an existing key first.');
@@ -154,15 +195,25 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
     const base={id:'chatcmpl-'+randomUUID(),created:Math.floor(Date.now()/1000),model};
     const sse=(v)=>{if(!res.destroyed)res.write('data: '+(typeof v==='string'?v:JSON.stringify(v))+'\n\n');};
     const chunk=(delta,finish_reason=null)=>sse({...base,object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason}]});
+    let recorded=false;
     try{
      const connected=await run.status().catch(()=>({connected:false}));if(!connected.connected)throw fail(503,'Connect ChatGPT from the PromptPort dashboard.');
      if(b.stream===true){res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});res.flushHeaders();chunk({role:'assistant'});}
      const result=await run.complete(msgs,delta=>{if(b.stream===true)chunk({content:delta});},ac.signal);
-     db.prepare('UPDATE keys SET last_used=?,requests=requests+1 WHERE id=?').run(Date.now(),k.id);
-     db.prepare('INSERT INTO day_counts(day,completed) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET completed=completed+1').run(today());
-     if(b.stream===true){chunk({},'stop');sse('[DONE]');return res.end();}
-     return send(res,{...base,object:'chat.completion',choices:[{index:0,message:{role:'assistant',content:result},finish_reason:'stop'}]});
-    }catch(e){if(res.headersSent){sse({error:{message:'Codex could not complete the request.',type:'upstream_error'}});sse('[DONE]');return res.end();}throw e.status?e:fail(502,'Codex could not complete the request.');}
+     const day=today();db.exec('BEGIN');
+     try{
+      db.prepare('UPDATE keys SET last_used=?,requests=requests+1 WHERE id=?').run(Date.now(),k.id);
+      db.prepare('INSERT INTO day_counts(day,completed) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET completed=completed+1').run(day);
+      recordUsage(k.id,result.usage,day);db.exec('COMMIT');recorded=true;
+     }catch(e){db.exec('ROLLBACK');throw e;}
+     const usage=result.usage.source==='reported'?standardUsage(result.usage):null;
+     if(b.stream===true){
+      chunk({},'stop');
+      if(usage&&b.stream_options?.include_usage===true)sse({...base,object:'chat.completion.chunk',choices:[],usage});
+      sse('[DONE]');return res.end();
+     }
+     return send(res,{...base,object:'chat.completion',choices:[{index:0,message:{role:'assistant',content:result.text},finish_reason:'stop'}],...(usage?{usage}:{})});
+    }catch(e){if(!recorded&&e.usage?.source==='reported')recordUsage(k.id,e.usage,today());if(res.headersSent){sse({error:{message:'Codex could not complete the request.',type:'upstream_error'}});sse('[DONE]');return res.end();}throw e.status?e:fail(502,'Codex could not complete the request.');}
     finally{busy=false;}
    }
   }

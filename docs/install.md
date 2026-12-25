@@ -1,0 +1,44 @@
+# Install and update PromptPort
+
+## Install from a Docker dashboard
+
+1. In a Docker Compose manager such as Portainer, create a stack from the public PromptPort Git repository. Use the `main` branch and the `compose.yaml` file. The manager must support building an image from the repository; this stack is not a prebuilt registry image.
+2. Set `PP_LAN_BIND_IP` to your server’s private IPv4 address in the stack environment. Optionally set `PP_LAN_HOST_PORT` if port 8787 is taken. Do not forward the LAN port on your router.
+3. Deploy. From the same network, open `http://SERVER-IP:8787` (or your chosen port) and create your administrator. Do this promptly on a trusted network: the first local visitor can claim an uninitialised instance.
+4. In **Overview**, select **Connect ChatGPT**. Open the official OpenAI page and enter the displayed code. If you normally use Google, choose **Continue with Google** there. If OpenAI asks for device code authorisation, enable it in your ChatGPT security settings and retry. No terminal, API credit purchase, or Cloudflare email verification is needed for local setup.
+5. Once connected, optionally run **Send test prompt**. Then use **API keys** and **Connect** to configure your client.
+
+## Install from a local checkout
+
+Copy `.env.example` to `.env`. Set the same LAN values, then run:
+
+```sh
+docker compose up -d --build
+```
+
+The initial admin setup and ChatGPT sign-in are still done in the browser. Keep the LAN port off the public Internet. If you leave the LAN bind at its default, only the server itself can use it.
+
+## Optional remote access
+
+Finish local setup first. Set `PP_ORIGIN` to your exact HTTPS address, and point your reverse proxy or tunnel at the **remote** bind address and port (`PP_REMOTE_BIND_IP`, `PP_REMOTE_HOST_PORT`). The proxy can be Cloudflare Tunnel, but Cloudflare is not required. The remote listener never accepts first-time admin creation. Use HTTPS; an optional additional proxy login is up to the owner. If you add an external access policy to the API, your clients will need a compatible way to pass it or a private route.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `PP_LAN_BIND_IP` | `127.0.0.1` | Private host address for LAN access |
+| `PP_LAN_HOST_PORT` | `8787` | LAN port on the host |
+| `PP_LAN_ORIGIN` | Unset | Optional exact local HTTP origin, e.g. `http://192.168.1.20:8787` |
+| `PP_ORIGIN` | Unset / disabled | Exact public HTTPS origin |
+| `PP_REMOTE_BIND_IP` | `127.0.0.1` | Host interface the reverse proxy can reach |
+| `PP_REMOTE_HOST_PORT` | `18787` | Port for the remote listener on the host |
+
+## Update or recover
+
+In a Docker dashboard, pull the updated Git ref and redeploy with image rebuilding enabled. In a local checkout, pull the new source and run `docker compose up -d --build`. Keep the named `promptport-data` volume. It contains your admin database, key hashes, usage totals and Codex login, and must be backed up and stored privately. Do not use volume-removing commands during a routine update. Before a rollback across a database migration, keep an off-server copy of the volume; newer tables may not be understood by older builds.
+
+## Troubleshooting
+
+- **The public page says Set up locally:** open the server’s private IP/port from the same network. Do not route the public tunnel to the LAN listener.
+- **No OpenAI sign-in code:** check that the current image is deployed and the container can make outbound HTTPS connections to OpenAI. Don’t disable TLS verification. On the official OpenAI page, follow any device-code authorisation prompt.
+- **My app can’t see the model:** confirm the app’s *backend* can reach PromptPort; a container’s localhost is not your host. The URL ends in `/v1`; paste a PromptPort key, not the ChatGPT password.
+- **The model is listed but chat fails:** check that ChatGPT is connected, the app key has Chat access and you have allowance remaining. Run **Send test prompt** in PromptPort to isolate the app connection.
+- **Clipboard access was blocked:** use the HTTPS dashboard, **Copy** in the app, or select the code manually.

@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {reportedTokens,estimateTokens} from './token-usage.mjs';
 export function runner(data) {
  const dir=resolve(data,'codex'); const work=resolve(data,'empty'); mkdirSync(dir,{recursive:true,mode:0o700}); mkdirSync(work,{recursive:true,mode:0o700});
  let child,ready,seq=0; const pending=new Map(), listeners=new Set();
@@ -60,7 +61,8 @@ export function runner(data) {
   if(signal?.aborted)throw Error('Cancelled');
   if(!(await status()).connected)throw Error('Connect ChatGPT first');
   const {thread}=await call('thread/start',{ephemeral:true,approvalPolicy:'never',sandbox:'read-only',cwd:work,baseInstructions:instruction,config:{web_search:'disabled',mcp_servers:{},skills:{config:[]},plugins:{}}});
-  let turnId,full='',done;
+  let turnId,full='',done,reported=null,completionTimer;
+  const inputText=JSON.stringify(messages);
   const result=new Promise((resolve,reject)=>{done={resolve,reject};});
   // Prevent an early notification or disconnect from being interpreted as unhandled.
   result.catch(()=>{});
@@ -68,20 +70,28 @@ export function runner(data) {
    if(m.method==='runner/stopped'){done.reject(Error('Codex stopped'));return;}
    if(m.params?.threadId!==thread.id)return;
    if(m.method==='turn/started')turnId=m.params.turn.id;
+   if(m.method==='thread/tokenUsage/updated'&&(!turnId||m.params.turnId===turnId)){
+    const sample=reportedTokens(m.params.tokenUsage?.total);
+    if(sample)reported=sample;
+   }
    if(m.method==='item/agentMessage/delta'){full+=m.params.delta;onDelta(m.params.delta);}
    if(m.method==='item/completed'&&!full&&m.params.item?.type==='agentMessage'){full=m.params.item.text;onDelta(full);}
-   if(m.method==='turn/completed')m.params.turn.status==='completed'&&full?done.resolve(full):done.reject(Error('Codex did not complete this request'));
+   if(m.method==='turn/completed'){
+    if(m.params.turn.status!=='completed'||!full){done.reject(Object.assign(Error('Codex did not complete this request'),{usage:reported}));return;}
+    const completeResult=()=>{try{done.resolve({text:full,usage:reported||estimateTokens(inputText,full)});}catch(e){done.reject(e);}};
+    if(reported)completeResult();else completionTimer=setTimeout(completeResult,100);
+   }
   }
   listeners.add(listener);
-  const abort=()=>{if(turnId)call('turn/interrupt',{threadId:thread.id,turnId}).catch(()=>{});done.reject(Error('Request cancelled'));};
+  const abort=()=>{if(turnId)call('turn/interrupt',{threadId:thread.id,turnId}).catch(()=>{});done.reject(Object.assign(Error('Request cancelled'),{usage:reported}));};
   signal?.addEventListener('abort',abort,{once:true});
   const timer=setTimeout(abort,90000).unref();
   try {
    if(signal?.aborted)abort();
-   const {turn}=await call('turn/start',{threadId:thread.id,input:[{type:'text',text:JSON.stringify(messages),text_elements:[]}]});turnId=turn.id;
+   const {turn}=await call('turn/start',{threadId:thread.id,input:[{type:'text',text:inputText,text_elements:[]}]});turnId=turn.id;
    if(signal?.aborted)abort();
    return await result;
-  } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);listeners.delete(listener);call('thread/unsubscribe',{threadId:thread.id}).catch(()=>{});}
+  } finally {clearTimeout(timer);clearTimeout(completionTimer);signal?.removeEventListener('abort',abort);listeners.delete(listener);call('thread/unsubscribe',{threadId:thread.id}).catch(()=>{});}
  }
  return {status,usage,begin,logout,complete,close:()=>child?.kill()};
 }

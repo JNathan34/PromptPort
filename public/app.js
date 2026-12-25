@@ -74,25 +74,30 @@ async function draw(){
     </section>
     <section class="panel card" id="usage"><div class="card-row"><h2>Codex usage</h2><button id="refreshUsage" class="sub compact-btn">Refresh</button></div><div id="usage-body"><p>Checking usage…</p></div></section>
    </div>
-   <dl class="stats"><div><dt>Active keys</dt><dd id="activeKeys">–</dd></div><div><dt>Chats today <span>(UTC)</span></dt><dd id="callsToday">–</dd></div><div><dt>Total chats</dt><dd id="lifetimeCalls">–</dd></div></dl>
-   <p class="micro">Activity counts are for PromptPort only. Prompt text is not logged.</p>
+   <dl class="stats"><div><dt>Active keys</dt><dd id="activeKeys">–</dd></div><div><dt>Chats today <span>(UTC)</span></dt><dd id="callsToday">–</dd></div><div><dt>Total chats</dt><dd id="lifetimeCalls">–</dd></div><div><dt>Tokens today <span>(UTC)</span></dt><dd id="tokensToday">–</dd></div></dl>
+   <p class="micro">Activity counts are for PromptPort only. A ~ marks totals that include estimates.</p>
   </div>
   <div id="access" class="view">
    <section class="hero heading-row"><div><h1>API keys</h1><p>Use a different key for each app. Revoke a key to cut off that app.</p></div><button id="open-key">Create key</button></section>
    <div class="table-panel">
     <div class="table-tools"><label class="sr-only" for="key-filter">Filter keys by status</label><select id="key-filter"><option value="active">Active</option><option value="all">All keys</option><option value="revoked">Revoked</option></select></div>
-    <table aria-label="PromptPort API keys"><thead><tr><th scope="col">Name</th><th scope="col">Permission</th><th scope="col">Last used</th><th scope="col">Chats</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="keys"></tbody></table>
+    <table aria-label="PromptPort API keys"><thead><tr><th scope="col">Name</th><th scope="col">Permission</th><th scope="col">Last used</th><th scope="col">Chats</th><th scope="col">Tokens</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="keys"></tbody></table>
     <div id="keys-empty" class="table-empty" hidden></div>
    </div>
    <dialog id="key-dialog" aria-labelledby="key-dialog-title"><div class="card-row"><h2 id="key-dialog-title">Create an API key</h2><button id="close-key" class="quiet compact-btn">Close</button></div>
     <form id="newKey"><label for="keyname">Name</label><input name="name" id="keyname" placeholder="e.g. Obsidian" required maxlength="64"><label for="scope">Permission</label><select id="scope" name="scope"><option value="chat">Chat and models</option><option value="models">Models only</option></select><p class="micro">Models-only keys can list the model but can’t send a prompt.</p><button>Create key</button></form>
     <div id="newSecret"></div><p id="key-error" class="error" role="status"></p>
    </dialog>
+   <dialog id="key-usage-dialog" aria-labelledby="key-usage-title">
+    <div class="card-row"><h2 id="key-usage-title">Key usage</h2><button id="close-usage" class="quiet compact-btn">Close</button></div>
+    <div class="usage-tools"><label for="usage-range">Period</label><select id="usage-range"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option></select><button class="sub compact-btn" id="export-usage" disabled>Download CSV</button></div>
+    <div id="key-usage-body" role="status"></div>
+   </dialog>
   </div>
   <div id="integration" class="view">
    <section class="hero"><h1>Connect an app</h1><p>Use these settings in any client that accepts a custom OpenAI-compatible base URL.</p></section>
    <div class="overview-grid"><section class="panel card"><h2>Connection details</h2>
-    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong>Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div><strong>Model</strong><code>promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div>
+    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong>Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div><strong>Model</strong><code>promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div><button class="sub" id="copy-setup">Copy connection details</button>
    </section><section class="panel card"><h2>What works</h2><p>Text chat, streaming responses and model discovery. No image input, embeddings, tool calls, or structured output.</p>
    <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Pick <strong>promptport-codex</strong>.</p></details></section></div>
   </div>
@@ -113,8 +118,13 @@ async function draw(){
   return p.connected;
  };
  async function stats(){
-  const x=await api('overview');for(const name of ['activeKeys','callsToday','lifetimeCalls'])output(name,x[name]??'–');
+  const x=await api('overview');for(const name of ['activeKeys','callsToday','lifetimeCalls'])output(name,x[name]??'–');output('tokensToday',showTokens(x.tokensToday));
  }
+ const formatNumber=new Intl.NumberFormat();
+ const number=n=>formatNumber.format(n||0);
+ const inputTokens=t=>(t?.reportedInput||0)+(t?.estimatedInput||0);
+ const outputTokens=t=>(t?.reportedOutput||0)+(t?.estimatedOutput||0);
+ const showTokens=t=>t&&(t.reportedTurns||t.estimatedTurns)?(t.estimatedTurns?'~':'')+number(inputTokens(t)+outputTokens(t)):'–';
  const fmtDate=value=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
  function windowName(w){
   const n=w.durationMins;
@@ -139,6 +149,39 @@ async function draw(){
   }
   const stamp=el('p','Reported by OpenAI for Codex, not API credits. Updated '+fmtDate(info.checkedAt)+'.');stamp.className='micro';box.append(stamp);
  }
+ let usageKey=null,usageExport=null;
+ const usageDialog=get('key-usage-dialog'),usageRange=get('usage-range'),usageBody=get('key-usage-body'),exportButton=get('export-usage');
+ get('close-usage').onclick=()=>usageDialog.close();
+ usageDialog.addEventListener('close',()=>{usageKey=null;usageExport=null;usageBody.replaceChildren();});
+ async function loadKeyUsage(key){
+  const days=usageRange.value;usageBody.replaceChildren(el('p','Loading token usage…'));exportButton.disabled=true;usageExport=null;
+  try{
+   const data=await api('keys/'+encodeURIComponent(key.id)+'/usage?days='+days);
+   if(usageKey!==key||usageRange.value!==days||!usageDialog.open)return;
+   usageBody.replaceChildren();
+   if(!data.rows.length){usageBody.append(el('p','No token usage in this period. Tracking starts with the new usage release, so older chats won’t have totals.'));return;}
+   usageExport=data;exportButton.disabled=false;
+   const t=data.totals,stats=el('dl');stats.className='usage-stats';
+   for(const [label,value] of [['Input',number(inputTokens(t))],['Output',number(outputTokens(t))],['Total',showTokens(t)]]){
+    const part=el('div');part.append(el('dt',label),el('dd',value));stats.append(part);
+   }
+   usageBody.append(stats,el('p',number(t.reportedInput+t.reportedOutput)+' reported by Codex · '+number(t.estimatedInput+t.estimatedOutput)+' estimated from text'));
+   const foot=el('p','Reported input includes cached input; reported output includes reasoning. Estimates don’t include hidden instructions or reasoning. Days use UTC.');foot.className='micro';usageBody.append(foot);
+   const daysTable=el('table');daysTable.className='usage-days';daysTable.setAttribute('aria-label','Daily token activity (UTC)');
+   const th=el('thead'),hr=el('tr'),tb=el('tbody');
+   for(const name of ['UTC day','Input','Output','Total']){const h=el('th',name);h.scope='col';hr.append(h);}th.append(hr);
+   for(const row of data.rows){const tr=el('tr');for(const value of [row.day,number(inputTokens(row)),number(outputTokens(row)),showTokens(row)])tr.append(el('td',value));tb.append(tr);}
+   daysTable.append(th,tb);usageBody.append(daysTable);
+  }catch(e){if(usageKey===key&&usageRange.value===days)usageBody.replaceChildren(el('p',e.message));}
+ }
+ usageRange.onchange=()=>{if(usageKey)void loadKeyUsage(usageKey);};
+ exportButton.onclick=()=>{
+  if(!usageExport)return;
+  const header='date_utc,reported_input,reported_output,estimated_input,estimated_output,cached_input_subset,reasoning_output_subset,reported_turns,estimated_turns';
+  const rows=usageExport.rows.map(x=>[x.day,x.reportedInput,x.reportedOutput,x.estimatedInput,x.estimatedOutput,x.cachedInput,x.reasoningOutput,x.reportedTurns,x.estimatedTurns].join(','));
+  const url=URL.createObjectURL(new Blob([[header,...rows].join('\n')+'\n'],{type:'text/csv;charset=utf-8'}));
+  const link=el('a');link.href=url;link.download='promptport-token-usage.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
  let loadedKeys=[];
  function table(){
   const target=get('keys'),filter=get('key-filter').value;
@@ -148,13 +191,16 @@ async function draw(){
   for(const k of rows){
    const tr=el('tr'),name=el('th',k.name),statusCell=cell(k.revoked?'Revoked':'Active','Status');
    name.scope='row';statusCell.className=k.revoked?'key-revoked':'key-active';
-   const action=el('td');
+   const action=el('td'), usageLink=el('button','Usage');action.className='key-actions';usageLink.className='sub compact-btn';
+   usageLink.setAttribute('aria-label','View usage for '+k.name);
+   usageLink.onclick=()=>{usageKey=k;usageRange.value='30';output('key-usage-title',k.name+' · token usage');usageDialog.showModal();void loadKeyUsage(k);};
+   action.append(usageLink);
    if(!k.revoked){
     const b=el('button','Revoke');b.className='sub compact-btn';b.setAttribute('aria-label','Revoke '+k.name);
     b.onclick=async()=>{if(!confirm('Revoke “'+k.name+'”? Apps using it will stop working.'))return;b.disabled=true;try{await api('keys/'+k.id,'DELETE');await Promise.all([list(),stats()]);}catch(e){output('notice',e.message);b.disabled=false;}};
     action.append(b);
    }
-   tr.append(name,cell(k.scope==='chat'?'Chat and models':'Models only','Permission'),cell(k.lastUsed?fmtDate(k.lastUsed):'Never','Last used'),cell(String(k.requests??0),'Chats'),statusCell,action);target.append(tr);
+   tr.append(name,cell(k.scope==='chat'?'Chat and models':'Models only','Permission'),cell(k.lastUsed?fmtDate(k.lastUsed):'Never','Last used'),cell(String(k.requests??0),'Chats'),cell(showTokens(k.tokens),'Tokens'),statusCell,action);target.append(tr);
   }
  }
  async function list(){loadedKeys=await api('keys');table();}
@@ -177,6 +223,7 @@ async function draw(){
  get('logout').onclick=async()=>{try{await api('logout','POST');await draw();}catch(e){output('notice',e.message);}};
  act('copyBase',async()=>{if(await copyText(state.base))get('copyBase').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
  act('copyModel',async()=>{if(await copyText('promptport-codex'))get('copyModel').textContent='Copied';else output('notice','Select the model name and copy it manually.');});
+ act('copy-setup',async()=>{const ok=await copyText('Base URL: '+state.base+'\nModel: promptport-codex\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
  act('refreshUsage',usage);
  act('test',async()=>{const n=get('device');n.replaceChildren(el('p','Waiting for a reply from Codex…'));try{await api('provider/test','POST');n.replaceChildren(el('p','Test passed. Codex returned a reply.'));await usage();}catch(e){n.replaceChildren();throw e;}});
  act('connect',async()=>{
