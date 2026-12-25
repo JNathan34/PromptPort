@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="266" viewBox="0 0 1180 266" role="img" aria-labelledby="t d">
+  <title id="t">PromptPort</title>
+  <desc id="d">Self-hosted Codex gateway. Your server, your app keys.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="0"><stop stop-color="#101619"/><stop offset="1" stop-color="#19332f"/></linearGradient>
+    <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" stroke="#80bdad" stroke-opacity=".11" fill="none"/></pattern>
+    <clipPath id="bounds"><rect width="1180" height="266" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#bounds)">
+    <rect width="1180" height="266" fill="url(#bg)"/>
+    <rect x="721" width="459" height="266" fill="url(#grid)"/>
+    <g transform="translate(650 42)" fill="none" stroke="#a2ebce" stroke-width="2.5">
+      <path d="M0 142h121l26-26h41M344 68h33l27-27h101" opacity=".75"/>
+      <path d="M25 171h96l24-24h38M346 99h63l26-26h70" opacity=".24"/>
+      <circle cx="25" cy="142" r="4" fill="#a2ebce"/><circle cx="476" cy="41" r="4" fill="#a2ebce"/>
+      <rect x="190" y="2" width="154" height="178" rx="29" stroke="#7bb9a5"/>
+      <path d="M220 126v-11a47 47 0 0 1 94 0v11m-68 0v-12a21 21 0 0 1 42 0v12m-68 14h94" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+    <g font-family="system-ui, sans-serif">
+      <text x="59" y="68" fill="#a2ebce" font-size="16" font-weight="650" letter-spacing="3">SELF-HOSTED CODEX GATEWAY</text>
+      <text x="55" y="149" fill="#fff" font-size="76" font-weight="700" letter-spacing="-3">PromptPort</text>
+      <text x="60" y="200" fill="#c5d6d0" font-size="25">Your server, your app keys.</text>
+    </g>
+  </g>
+</svg>
