@@ -115,13 +115,18 @@ async function draw(){
    <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Local or remote access?</summary><p>On your home network, use your own server’s LAN address. No domain or Cloudflare account is needed. For access away from home, use an HTTPS address you control with a tunnel or reverse proxy, or connect through a private VPN.</p><p id="remote-state"></p><p><a href="https://github.com/JNathan34/PromptPort/blob/main/docs/install.md#optional-remote-access" target="_blank" rel="noopener noreferrer">Remote access setup guide</a></p></details><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Choose one of the models it lists. If it asks for a model ID, copy one from the picker below.</p></details></section></div>
    <section class="panel card" id="models"><div class="card-row"><h2>OpenAI models</h2><button id="refreshModels" class="sub compact-btn">Refresh list</button></div>
     <p id="model-list-state" role="status">Checking the Codex model list…</p>
-    <label for="model-picker">Choose a model</label><select id="model-picker"><option value="promptport-codex">Automatic (promptport-codex)</option></select>
+    <div class="model-controls">
+     <div><label for="model-picker">Choose a model</label><select id="model-picker"><option value="promptport-codex">Automatic (promptport-codex)</option></select></div>
+     <div><label for="effort-picker">Thinking effort</label><select id="effort-picker" aria-describedby="effort-help" disabled><option value="">Model default</option></select></div>
+    </div><p id="effort-help" class="micro">Choices depend on the model.</p>
     <div class="kv"><code id="model-id">promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model ID</button><button class="sub compact-btn" id="saveModel">Set as default</button><button class="sub compact-btn" id="testModel" hidden>Test model</button></div>
     <p id="model-default" class="micro"></p><p id="model-result" role="status"></p>
+    <details><summary>Example API request</summary><p class="micro">Send this JSON to <code class="inline-code">POST /v1/chat/completions</code>. Some apps let you set <code class="inline-code">reasoning_effort</code> as a custom parameter. When the request uses <code class="inline-code">promptport-codex</code>, it follows the saved model.</p><pre><code id="example-json"></code></pre><button class="sub compact-btn" id="copyExample">Copy JSON</button></details>
    </section>
   </div>
   <div id="security" class="view">
-   <section class="hero"><h1>Settings</h1><p>Manage access to your PromptPort dashboard.</p></section>
+   <section class="hero"><h1>Settings</h1><p>Manage your dashboard appearance and sign-in.</p></section>
+   <section class="panel card appearance"><h2>Appearance</h2><p>Choose a theme for this browser.</p><label for="theme-picker">Theme</label><select id="theme-picker"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></section>
    <section class="panel card"><h2>Two-step verification</h2><p id="mfaState"></p><button id="mfa" class="sub">Set up authenticator</button><div id="totp"></div></section>
   </div>
  </div>`;
@@ -135,14 +140,36 @@ async function draw(){
  output('mfaState',state.totp?'Authenticator enabled.':'Add a six-digit code from your authenticator app when you sign in.');
  get('mfa').hidden=state.totp;
  const automatic='promptport-codex';
- const picker=get('model-picker');
- let catalog={models:[],defaultModel:automatic},loadedModels=false,modelLoad=0;
+ const picker=get('model-picker'),effort=get('effort-picker'),theme=get('theme-picker');
+ theme.value=window.promptportTheme.get();
+ theme.onchange=()=>window.promptportTheme.set(theme.value);
+ let catalog={models:[],defaultModel:automatic,defaultEffort:null},loadedModels=false,modelLoad=0;
+ const effortName=id=>id==='xhigh'?'Extra high':id.replace(/[-_]/g,' ').replace(/^./,c=>c.toUpperCase());
+ function selectedRow(){
+  const id=picker.value;
+  return catalog.models.find(x=>id===automatic?x.isDefault:x.id===id);
+ }
+ function showEfforts(preferred=''){
+  const model=selectedRow(),levels=model?.efforts||[];
+  const fallback=el('option',model?.defaultEffort?'Model default ('+effortName(model.defaultEffort)+')':'Model default');fallback.value='';
+  effort.replaceChildren(fallback,...levels.map(x=>{const o=el('option',effortName(x.id));o.value=x.id;return o;}));
+  effort.disabled=!levels.length;
+  effort.value=levels.some(x=>x.id===preferred)?preferred:'';
+ }
+ function example(){
+  return JSON.stringify({model:picker.value,...(effort.value?{reasoning_effort:effort.value}:{}),messages:[{role:'user',content:'Hello!'}]},null,2);
+ }
  function showSelectedModel(){
   output('model-id',picker.value);output('model-result','');get('copyModel').textContent='Copy model ID';get('copy-setup').textContent='Copy connection details';
-  get('saveModel').hidden=!loadedModels||picker.value===catalog.defaultModel;
+  get('saveModel').hidden=!loadedModels||(picker.value===catalog.defaultModel&&effort.value===(catalog.defaultEffort||''));
+  const levels=selectedRow()?.efforts||[];
+  const level=levels.find(x=>x.id===effort.value);
+  output('effort-help',level?.description||(!levels.length?'No selectable thinking levels reported for this model.':'Higher effort can take longer and use more of your allowance.'));
+  output('example-json',example());get('copyExample').textContent='Copy JSON';
   get('testModel').hidden=!catalog.connected||catalog.unavailable;
   const selected=catalog.models.find(x=>x.id===catalog.defaultModel);
-  output('model-default',!loadedModels?'':catalog.defaultModel===automatic?'Existing clients using promptport-codex follow the Codex default.':selected?'Default for promptport-codex: '+selected.name+'. Clients that pick another model are unchanged.':'Saved default: '+catalog.defaultModel+'. If it is no longer listed, select Automatic and save it as the default.');
+  const label=selected?.name||(catalog.defaultModel===automatic?'Codex automatic':catalog.defaultModel+' (not listed)');
+  output('model-default',!loadedModels?'':'Saved default: '+label+' · '+(catalog.defaultEffort?effortName(catalog.defaultEffort):'Model default')+'. Applies to apps using promptport-codex unless they send an override.');
  }
  async function models(refresh=false){
   const request=++modelLoad;
@@ -151,15 +178,17 @@ async function draw(){
    const next=await api('provider/models'+(refresh?'?refresh=1':''));
    if(request!==modelLoad)return;
    const previouslySelected=loadedModels?picker.value:next.defaultModel;
+   const previousEffort=loadedModels?effort.value:next.defaultEffort;
    loadedModels=true;catalog=next;
-   const fallback=el('option',next.defaultModel===automatic?'Automatic (Codex default)':'Automatic (follows your saved default)');fallback.value=automatic;
+   const fallback=el('option','Automatic (Codex picks)');fallback.value=automatic;
    picker.replaceChildren(fallback,...next.models.map(m=>{const o=el('option',m.name+(m.isDefault?' (Codex default)':''));o.value=m.id;return o;}));
    picker.value=[...picker.options].some(x=>x.value===previouslySelected)?previouslySelected:automatic;
    output('model-list-state',next.unavailable?'Couldn’t load models. Try refreshing the list.':!next.connected?'Connect ChatGPT in Overview to see more models.':!next.models.length?'Codex didn’t return additional text models.':'Pick a model here or in your connected app. Use Test model to check access for your account.');
-   showSelectedModel();
+   showEfforts(previousEffort);showSelectedModel();
   }catch(e){if(request===modelLoad)output('model-list-state','Couldn’t load models. Try refreshing the list.');}
  }
- picker.addEventListener('change',showSelectedModel);
+ picker.addEventListener('change',()=>{showEfforts(picker.value===catalog.defaultModel?catalog.defaultEffort:'');showSelectedModel();});
+ effort.addEventListener('change',showSelectedModel);
  const status=async()=>{
   const p=await api('provider');
   get('status').dataset.connected=String(p.connected);output('status',p.connected?'Connected':p.unavailable?'Unavailable':'Not connected');
@@ -299,23 +328,28 @@ async function draw(){
  act('copyBase',async()=>{if(await copyText(baseOnThisPage))get('copyBase').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
  act('copyAlternate',async()=>{if(alternateBase&&await copyText(alternateBase))get('copyAlternate').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
  act('copyModel',async()=>{if(await copyText(picker.value))get('copyModel').textContent='Copied';else output('notice','Select the model name and copy it manually.');});
- act('copy-setup',async()=>{const ok=await copyText('Base URL: '+baseOnThisPage+'\nModel: '+picker.value+'\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
+ act('copy-setup',async()=>{const ok=await copyText('Base URL: '+baseOnThisPage+'\nModel: '+picker.value+(effort.value?'\nThinking effort: '+effort.value:'')+'\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
+ act('copyExample',async()=>{if(await copyText(example()))get('copyExample').textContent='Copied';else output('model-result','Select the JSON to copy it manually.');});
  act('refreshModels',()=>models(true));
  act('saveModel',async()=>{
   const model=picker.value;
-  const updated=await api('provider/models','PUT',{model});
-  catalog.defaultModel=updated.defaultModel;
-  picker.options[0].textContent=model===automatic?'Automatic (Codex default)':'Automatic (follows your saved default)';
-  showSelectedModel();output('model-result','Default saved.');
+  try{
+   const updated=await api('provider/models','PUT',{model,reasoning_effort:effort.value||null});
+   catalog.defaultModel=updated.defaultModel;catalog.defaultEffort=updated.defaultEffort;
+   if(picker.value===automatic)showEfforts(updated.defaultEffort);
+   showSelectedModel();output('model-result','Default saved.');
+  }catch(e){output('model-result',e.message);}
  });
  act('testModel',async()=>{
-  const model=picker.value;
+  const model=picker.value,level=effort.value;
   output('model-result','Waiting for a reply from Codex…');
   try{
-   const result=await api('provider/test','POST',{model});
-   if(picker.value===model)output('model-result',(catalog.models.find(x=>x.id===result.model)?.name||result.model)+' returned a reply.');
+   const result=await api('provider/test','POST',{model,reasoning_effort:level||null,useSavedDefault:false});
+   const label=catalog.models.find(x=>x.id===result.model)?.name||result.model;
+   const tokens=result.tokens;
+   if(picker.value===model&&effort.value===level)output('model-result',label+' returned a reply.'+(result.effort?' '+effortName(result.effort)+' effort.':'')+(Number.isFinite(result.durationMs)?' '+(result.durationMs/1000).toFixed(1)+' s.':'')+(tokens?' '+(tokens.source==='estimated'?'About ':'')+number(tokens.input+tokens.output)+' tokens.':''));
    void usage().catch(()=>{});
-  }catch(e){if(picker.value===model)output('model-result',e.message);}
+  }catch(e){if(picker.value===model&&effort.value===level)output('model-result',e.message);}
  });
  act('refreshUsage',usage);
  act('test',async()=>{const n=get('device');n.replaceChildren(el('p','Waiting for a reply from Codex…'));try{await api('provider/test','POST');n.replaceChildren(el('p','Test passed. Codex returned a reply.'));await usage();}catch(e){n.replaceChildren();throw e;}});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8
+- Choose model-specific thinking effort, save it as the gateway default, or send a per-request override.
+- Model tests show latency and reported or estimated tokens; copy a ready-to-edit request example.
+- Light, Dark and System themes, remembered in each browser.
+
 ## 0.1.7
 - Discover text models through Codex and list them in compatible clients.
 - Copy model IDs, test models individually, and choose a default without reissuing keys.

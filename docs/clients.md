@@ -25,3 +25,9 @@ You can edit an active key’s permissions without issuing a new key. Existing k
 ## Choosing a model
 
 **Connect → OpenAI models** lists the text models returned by Codex. Listings can be cached by Codex and do not guarantee access on your plan; **Test model** sends one short request to check. You can copy a model ID for clients without discovery. **Set as default** changes what existing clients using `promptport-codex` receive; a model chosen explicitly by a client is unaffected. Select **Automatic** and save to go back to the native Codex default.
+
+### Thinking effort
+
+Under **Connect → OpenAI models**, pick a model and one of the thinking levels its Codex listing reports. **Set as default** applies the model and effort to requests that use `promptport-codex`. To restore normal Codex selection, pick **Automatic** and **Model default**, then save. Clients that choose a named model use that model’s default effort unless they send an explicit override.
+
+Clients that accept extra Chat Completions parameters can send `reasoning_effort` in the request JSON. Open **Example API request** to copy an example. Unsupported levels are rejected before inference. Test prompts consume the connected account’s allowance but aren’t assigned to an application key.

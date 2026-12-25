@@ -50,19 +50,32 @@ const tokenTotals=`coalesce(sum(reported_input),0) AS reportedInput,coalesce(sum
 
 const run=runner(data);
 const autoModel='promptport-codex';
-const defaultModel=()=>db.prepare("SELECT value FROM settings WHERE key='default_model'").get()?.value||autoModel;
+const defaults=()=>{
+ const rows=db.prepare("SELECT key,value FROM settings WHERE key IN ('default_model','default_effort')").all();
+ const config=Object.fromEntries(rows.map(x=>[x.key,x.value]));
+ return {defaultModel:config.default_model||autoModel,defaultEffort:config.default_effort||null};
+};
+function saveDefaults(model,effort){
+ db.prepare("INSERT INTO settings(key,value) VALUES('default_model',?),('default_effort',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(model,effort||'');
+}
 async function modelCatalog(refresh=false){
  try{return await run.models(refresh);}catch{return {connected:null,unavailable:true,models:[]};}
 }
-async function selectModel(requested){
+async function selectProfile(requested,requestedEffort,inherit=true){
  if(typeof requested!=='string'||!requested)throw fail(400,'Select a model from the PromptPort model list.');
- const id=requested===autoModel?defaultModel():requested;
- if(id===autoModel)return undefined;
+ if(requestedEffort!==undefined&&requestedEffort!==null&&(typeof requestedEffort!=='string'||!/^[a-z][a-z0-9_-]{0,31}$/.test(requestedEffort)))throw fail(400,'Choose a supported thinking effort.');
+ const saved=defaults();
+ const useSaved=inherit&&requested===autoModel;
+ const id=useSaved?saved.defaultModel:requested;
+ const effort=requestedEffort===undefined?(useSaved?saved.defaultEffort:null):requestedEffort;
+ if(id===autoModel&&!effort)return {model:undefined,effort:undefined};
  const catalog=await modelCatalog();
  if(catalog.unavailable)throw fail(503,'The Codex model list is temporarily unavailable.');
  if(!catalog.connected)throw fail(503,'Connect ChatGPT from the PromptPort dashboard.');
- if(!catalog.models.some(x=>x.id===id))throw fail(400,requested===autoModel?'The saved default is no longer listed. Choose a different default under Connect.':'That model is not listed by Codex. Refresh the model list and choose again.');
- return id;
+ const row=catalog.models.find(x=>id===autoModel?x.isDefault:x.id===id);
+ if(!row)throw fail(400,useSaved?'The saved default or Codex recommendation is no longer listed. Choose a new default under Connect.':'That model is not listed by Codex. Refresh the model list and choose again.');
+ if(effort&&!row.efforts.some(x=>x.id===effort))throw fail(400,'That thinking effort is not listed for the selected model.');
+ return {model:row.id,effort:effort||undefined};
 }
 const publicOrigin=process.env.PP_ORIGIN ? new URL(process.env.PP_ORIGIN) : null;
 const pinnedLocal=process.env.PP_LAN_ORIGIN ? new URL(process.env.PP_LAN_ORIGIN) : null;
@@ -103,7 +116,7 @@ async function body(req){
 }
 const otp=(secret,name)=>new TOTP({issuer:'PromptPort',label:name,algorithm:'SHA1',digits:6,period:30,secret:Secret.fromBase32(secret)});
 function step(secret,name,value){if(typeof value!=='string'||!/^\d{6}$/.test(value))return null;const now=Date.now();const hit=otp(secret,name).validate({token:value,timestamp:now,window:1});return hit===null?null:Math.floor(now/30000)+hit;}
-const assets=new Map([['/',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/styles.css',['styles.css','text/css']],['/icon.svg',['icon.svg','image/svg+xml']]]);
+const assets=new Map([['/',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/theme.js',['theme.js','application/javascript']],['/styles.css',['styles.css','text/css']],['/icon.svg',['icon.svg','image/svg+xml']]]);
 let busy=false;
 function listener(isLAN){return http.createServer(async(req,res)=>{
  req.ppOrigin=isLAN?localOrigin(req):publicOrigin; req.ppCookie=isLAN?localCookie:publicCookie; req.ppSecure=!isLAN;
@@ -160,14 +173,14 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    if(m==='GET'&&path==='/admin/provider/models'){
     rate('model-picker:'+s.id,20);
     const refresh=new URL(req.url,'http://localhost').searchParams.get('refresh')==='1';
-    return send(res,{...await modelCatalog(refresh),defaultModel:defaultModel()});
+    return send(res,{...await modelCatalog(refresh),...defaults()});
    }
    if(m==='PUT'&&path==='/admin/provider/models'){
     rate('model-default:'+s.id,12);
-    const {model}=await body(req);
-    if(model!==autoModel)await selectModel(model);
-    db.prepare("INSERT INTO settings(key,value) VALUES('default_model',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(model);
-    return send(res,{defaultModel:model});
+    const {model,reasoning_effort}=await body(req);
+    await selectProfile(model,reasoning_effort,false);
+    saveDefaults(model,reasoning_effort);
+    return send(res,defaults());
    }
    if(m==='POST'&&path==='/admin/provider/test'){
     rate('provider-test:'+s.id,6);
@@ -175,10 +188,11 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
     busy=true;const ac=new AbortController();res.once('close',()=>{if(!res.writableEnded)ac.abort();});
     try{
      if(!(await run.status()).connected)throw fail(409,'Connect ChatGPT before testing.');
-     const requested=req.headers['content-type']?(await body(req)).model:autoModel;
-     const selected=await selectModel(requested);
-     await run.complete([{role:'user',content:'Reply with READY and nothing else.'}],()=>{},ac.signal,selected);
-     return send(res,{ok:true,model:selected||autoModel});
+     const requested=req.headers['content-type']?await body(req):{};
+     const selected=await selectProfile(requested.model??autoModel,requested.reasoning_effort,requested.useSavedDefault!==false);
+     const started=performance.now();
+     const result=await run.complete([{role:'user',content:'Reply with READY and nothing else.'}],()=>{},ac.signal,selected.model,selected.effort);
+     return send(res,{ok:true,model:selected.model||autoModel,effort:selected.effort||null,durationMs:Math.round(performance.now()-started),tokens:{source:result.usage.source,input:result.usage.input,output:result.usage.output}});
     }catch(e){throw e.status?e:fail(502,'Codex did not return a test reply. Check the connection or usage and retry.');}
     finally{busy=false;}
    }
@@ -186,7 +200,7 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    if(m==='POST'&&path==='/admin/provider/connect'){
     rate('device',4,300000);try{const d=await run.begin();return send(res,{...d,qr:await QR.toDataURL(d.url)});}catch{throw fail(503,'PromptPort could not get a sign-in code from OpenAI. Your account has not been checked yet. Try again in a moment.');}
    }
-   if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();db.prepare("DELETE FROM settings WHERE key='default_model'").run();return send(res,{ok:true});}
+   if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();db.prepare("DELETE FROM settings WHERE key IN ('default_model','default_effort')").run();return send(res,{ok:true});}
    if(m==='GET'&&path==='/admin/keys'){
     const ks=db.prepare('SELECT id,name,scope,created,revoked,last_used AS lastUsed,requests,permission_mode AS permissionMode FROM keys ORDER BY (revoked IS NOT NULL),created DESC LIMIT 200').all();
     const totals=db.prepare('SELECT key_id,'+tokenTotals+' FROM key_token_days GROUP BY key_id').all();
@@ -247,9 +261,9 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
     let recorded=false;
     try{
      const connected=await run.status().catch(()=>({connected:false}));if(!connected.connected)throw fail(503,'Connect ChatGPT from the PromptPort dashboard.');
-     const selected=await selectModel(b.model);
+     const selected=await selectProfile(b.model,b.reasoning_effort);
      if(b.stream===true){res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});res.flushHeaders();chunk({role:'assistant'});}
-     const result=await run.complete(msgs,delta=>{if(b.stream===true)chunk({content:delta});},ac.signal,selected);
+     const result=await run.complete(msgs,delta=>{if(b.stream===true)chunk({content:delta});},ac.signal,selected.model,selected.effort);
      const day=today();db.exec('BEGIN');
      try{
       db.prepare('UPDATE keys SET last_used=?,requests=requests+1 WHERE id=?').run(Date.now(),k.id);
