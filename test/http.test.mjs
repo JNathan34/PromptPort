@@ -31,6 +31,8 @@ line({method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}});
   assert.equal((await call('/admin/setup','POST',{...base,password:'1234567'})).status,400);
   const setup=await call('/admin/setup','POST',base);assert.equal(setup.status,200);cookie=setup.headers.get('set-cookie').split(';')[0];
   assert.equal((await call('/admin/setup','POST',base)).status,409);
+  const localOnly=await (await call('/admin/state')).json();
+  assert.equal(localOnly.localBase,origin+'/v1');assert.equal(localOnly.remoteBase,null);
   assert.match(await (await call('/')).text(),/PromptPort/);
   assert.equal((await (await call('/admin/provider/connect','POST')).json()).code,'TEST-ONLY');
   const usage=await (await call('/admin/provider/usage')).json();
@@ -90,7 +92,7 @@ test('remote setup is closed before and after local admin creation',async()=>{
  const tmp=await mkdtemp(join(tmpdir(),'pp-listeners-'));
  async function port(){const p=createServer();p.listen(0,'127.0.0.1');await once(p,'listening');const n=p.address().port;await new Promise(r=>p.close(r));return n;}
  const local=await port(), remote=await port();const publicOrigin='https://promptport.example.com';
- const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:remote,PP_LOCAL_PORT:local,PP_ORIGIN:publicOrigin}});
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:remote,PP_LOCAL_PORT:local,PP_ORIGIN:publicOrigin,PP_LAN_ORIGIN:'http://127.0.0.1:'+local}});
  const form={name:'owner',password:'local-fixture-only-123'};
  const localOrigin='http://127.0.0.1:'+local;
  function post(port,path,origin,host){return fetch('http://127.0.0.1:'+port+path,{method:'POST',headers:{origin,'content-type':'application/json',...(host?{host}:{})},body:JSON.stringify(form)});}
@@ -98,7 +100,7 @@ test('remote setup is closed before and after local admin creation',async()=>{
   for(let i=0;;i++){try{assert.equal((await fetch(localOrigin+'/healthz')).status,200);break;}catch(e){if(i===40)throw e;await new Promise(r=>setTimeout(r,50));}}
   const remoteBase='http://127.0.0.1:'+remote;
   const state=async base=>(await fetch(base+'/admin/state')).json();
-  assert.equal((await state(remoteBase)).localSetup,false);
+  assert.equal((await state(remoteBase)).localSetup,false);assert.equal((await state(remoteBase)).localBase,undefined);
   assert.equal((await state(localOrigin)).localSetup,true);
   assert.equal((await post(remote,'/admin/setup',publicOrigin)).status,403);
   assert.equal((await post(local,'/admin/setup','https://attacker.example')).status,403);
@@ -106,5 +108,9 @@ test('remote setup is closed before and after local admin creation',async()=>{
   assert.equal((await state(remoteBase)).configured,true);
   assert.equal((await post(local,'/admin/setup',localOrigin)).status,409);
   const signed=await post(remote,'/admin/login',publicOrigin);assert.equal(signed.status,200);assert.match(signed.headers.get('set-cookie'),/__Host-promptport.*Secure/);
+  const settings=await (await fetch(remoteBase+'/admin/state',{headers:{cookie:signed.headers.get('set-cookie').split(';')[0]}})).json();
+  assert.equal(settings.base,publicOrigin+'/v1');
+  assert.equal(settings.localBase,localOrigin+'/v1');
+  assert.equal(settings.remoteBase,publicOrigin+'/v1');
  }finally{child.kill();await once(child,'exit');await rm(tmp,{recursive:true,force:true});}
 });

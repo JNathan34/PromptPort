@@ -8,7 +8,7 @@ In PromptPort, create a key with **All** permissions, or **Restricted** with **M
 | API key | Your PromptPort app key |
 | Model | `promptport-codex` |
 
-The client’s backend must be able to reach this URL. A container on your server cannot use its own localhost to reach a different container. Keep keys and the admin login separate.
+Use the local base URL for clients on your network; use your own remote URL only if you configured remote access. A domain is not required locally. The client’s backend must be able to reach whichever URL you use. A container on your server cannot use its own localhost to reach a different container. Keep keys and the admin login separate.
 
 Supported: GET `/v1/models`; POST `/v1/chat/completions` for text messages with or without streaming. Model list-only keys cannot send chats. Clients that require the Responses API, tool calls, structured responses, multimodal requests, embeddings, or a fixed OpenAI hostname aren’t compatible.
 

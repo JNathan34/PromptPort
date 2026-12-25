@@ -100,7 +100,9 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
  try{
   if(m==='GET'&&assets.has(path)){const [file,mime]=assets.get(path);res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});return res.end(readFileSync(new URL('./public/'+file,import.meta.url)));}
   if(m==='GET'&&path==='/healthz')return send(res,{ok:true});
-  if(m==='GET'&&path==='/admin/state'){let logged=false;try{session(req);logged=true;}catch{}return send(res,{configured:!!admin(),localSetup:isLAN,logged,totp:logged&&!!admin()?.totp,base:(publicOrigin||req.ppOrigin).origin+'/v1'});}
+  if(m==='GET'&&path==='/admin/state'){let logged=false;try{session(req);logged=true;}catch{}const local=isLAN?req.ppOrigin:pinnedLocal;return send(res,{configured:!!admin(),localSetup:isLAN,logged,totp:logged&&!!admin()?.totp,
+   ...(logged?{base:req.ppOrigin.origin+'/v1',localBase:local?local.origin+'/v1':null,remoteBase:publicOrigin?publicOrigin.origin+'/v1':null}:{})
+  });}
   if(m==='POST'&&path==='/admin/setup'){
    if(!isLAN)throw fail(403,'Create the first admin from the local network.');
    csrf(req);rate('setup',8);const b=await body(req);if(admin())throw fail(409,'Setup already completed.');

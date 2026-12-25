@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+- Clearly separate local and optional remote base URLs per installation.
+- Document user-managed forwarding and optional private-network access.
+
 ## 0.1.5
 - OpenAI-style All, Restricted and Read only API key presets.
 - Restricted keys can independently list models or write chat completions.

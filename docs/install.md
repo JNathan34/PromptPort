@@ -20,13 +20,13 @@ The initial admin setup and ChatGPT sign-in are still done in the browser. Keep 
 
 ## Optional remote access
 
-Finish local setup first. Set `PP_ORIGIN` to your exact HTTPS address, and point your reverse proxy or tunnel at the **remote** bind address and port (`PP_REMOTE_BIND_IP`, `PP_REMOTE_HOST_PORT`). The proxy can be Cloudflare Tunnel, but Cloudflare is not required. The remote listener never accepts first-time admin creation. Use HTTPS; an optional additional proxy login is up to the owner. If you add an external access policy to the API, your clients will need a compatible way to pass it or a private route.
+No domain is needed on your LAN. For a public hostname, use your own domain or HTTPS hostname; a private VPN is another way to reach your local address without a public domain. Finish local setup first. Set `PP_ORIGIN` to your exact HTTPS address (for example, `https://promptport.example.com`), and point your reverse proxy or tunnel at the **remote** bind address and port (`PP_REMOTE_BIND_IP`, `PP_REMOTE_HOST_PORT`). Create that forwarding rule in your own Cloudflare Tunnel or reverse proxy. PromptPort does not create it or use another installation’s hostname. Cloudflare itself is not required. The remote listener never accepts first-time admin creation. Use HTTPS; an optional additional proxy login is up to the owner. If you add an external access policy to the API, your clients will need a compatible way to pass it or a private route.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `PP_LAN_BIND_IP` | `127.0.0.1` | Private host address for LAN access |
 | `PP_LAN_HOST_PORT` | `8787` | LAN port on the host |
-| `PP_LAN_ORIGIN` | Unset | Optional exact local HTTP origin, e.g. `http://192.168.1.20:8787` |
+| `PP_LAN_ORIGIN` | Unset | Optional exact local HTTP origin, e.g. `http://192.168.1.20:8787`; also shows that address in the signed-in remote dashboard |
 | `PP_ORIGIN` | Unset / disabled | Exact public HTTPS origin |
 | `PP_REMOTE_BIND_IP` | `127.0.0.1` | Host interface the reverse proxy can reach |
 | `PP_REMOTE_HOST_PORT` | `18787` | Port for the remote listener on the host |

@@ -11,6 +11,8 @@ A self-hosted bridge between an OpenAI-compatible app and a signed-in Codex agen
 
 ## Install on your home server
 
+No domain or Cloudflare account is required for local use. PromptPort shows the base URL for your own installation under **Connect**.
+
 Import `compose.yaml` into a Docker Compose manager that can build from this Git repository. In its environment settings, set **PP_LAN_BIND_IP** to your server’s private LAN address. The default host port is **8787**; change **PP_LAN_HOST_PORT** if you need another port. If you leave the IP unset, the dashboard is bound only to localhost.
 
 1. On your home network, open `http://SERVER-IP:8787` and create an administrator account. This uses a browser form; no terminal, setup token or Cloudflare account is required. Keep this port on your trusted LAN and create the admin before exposing any remote access; the first local visitor can claim an unconfigured installation.

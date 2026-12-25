@@ -110,9 +110,9 @@ async function draw(){
   <div id="integration" class="view">
    <section class="hero"><h1>Connect an app</h1><p>Use these settings in any client that accepts a custom OpenAI-compatible base URL.</p></section>
    <div class="overview-grid"><section class="panel card"><h2>Connection details</h2>
-    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong>Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div><strong>Model</strong><code>promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div><button class="sub" id="copy-setup">Copy connection details</button>
+    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong id="base-label">Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div id="alternate-base" hidden><strong id="alternate-label"></strong><code id="alternate-url"></code><button class="sub compact-btn" id="copyAlternate">Copy URL</button></div><div><strong>Model</strong><code>promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div><button class="sub" id="copy-setup">Copy connection details</button>
    </section><section class="panel card"><h2>What works</h2><p>Text chat, streaming responses and model discovery. No image input, embeddings, tool calls, or structured output.</p>
-   <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Pick <strong>promptport-codex</strong>.</p></details></section></div>
+   <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Local or remote access?</summary><p>On your home network, use your own server’s LAN address. No domain or Cloudflare account is needed. For access away from home, use an HTTPS address you control with a tunnel or reverse proxy, or connect through a private VPN.</p><p id="remote-state"></p><p><a href="https://github.com/JNathan34/PromptPort/blob/main/docs/install.md#optional-remote-access" target="_blank" rel="noopener noreferrer">Remote access setup guide</a></p></details><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Pick <strong>promptport-codex</strong>.</p></details></section></div>
   </div>
   <div id="security" class="view">
    <section class="hero"><h1>Settings</h1><p>Manage access to your PromptPort dashboard.</p></section>
@@ -120,7 +120,13 @@ async function draw(){
   </div>
  </div>`;
  setPage();
- output('base',state.base);output('mfaState',state.totp?'Authenticator enabled.':'Add a six-digit code from your authenticator app when you sign in.');
+ const baseOnThisPage=state.base||state.localBase||state.remoteBase;
+ const alternateBase=state.localSetup?state.remoteBase:state.localBase;
+ output('base',baseOnThisPage);
+ output('base-label',state.localSetup?'Local base URL':'Base URL');
+ if(alternateBase&&alternateBase!==baseOnThisPage){get('alternate-base').hidden=false;output('alternate-label',state.localSetup?'Remote base URL':'Local base URL');output('alternate-url',alternateBase);}
+ output('remote-state',state.remoteBase?'A remote address is configured for this installation. Use the URL that your client can reach.':'A remote address hasn’t been set up here. The local URL is ready to use on your home network.');
+ output('mfaState',state.totp?'Authenticator enabled.':'Add a six-digit code from your authenticator app when you sign in.');
  get('mfa').hidden=state.totp;
  const status=async()=>{
   const p=await api('provider');
@@ -258,9 +264,10 @@ async function draw(){
   }catch(e){output('key-error',e.message);}finally{b.disabled=false;}
  };
  get('logout').onclick=async()=>{try{await api('logout','POST');await draw();}catch(e){output('notice',e.message);}};
- act('copyBase',async()=>{if(await copyText(state.base))get('copyBase').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
+ act('copyBase',async()=>{if(await copyText(baseOnThisPage))get('copyBase').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
+ act('copyAlternate',async()=>{if(alternateBase&&await copyText(alternateBase))get('copyAlternate').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
  act('copyModel',async()=>{if(await copyText('promptport-codex'))get('copyModel').textContent='Copied';else output('notice','Select the model name and copy it manually.');});
- act('copy-setup',async()=>{const ok=await copyText('Base URL: '+state.base+'\nModel: promptport-codex\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
+ act('copy-setup',async()=>{const ok=await copyText('Base URL: '+baseOnThisPage+'\nModel: promptport-codex\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
  act('refreshUsage',usage);
  act('test',async()=>{const n=get('device');n.replaceChildren(el('p','Waiting for a reply from Codex…'));try{await api('provider/test','POST');n.replaceChildren(el('p','Test passed. Codex returned a reply.'));await usage();}catch(e){n.replaceChildren();throw e;}});
  act('connect',async()=>{
