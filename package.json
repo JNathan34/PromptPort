@@ -1,0 +1,1 @@
+{"name":"promptport","version":"0.1.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"otpauth":"9.6.0","qrcode":"1.5.4"}}

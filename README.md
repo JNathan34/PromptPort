@@ -1,9 +1,21 @@
 # PromptPort
 
-PromptPort is a planned, self-hosted gateway for connecting OpenAI-compatible apps to a signed-in Codex agent.
+Private, self-hosted bridge to a signed-in Codex agent, with a browser dashboard and scoped keys for OpenAI-compatible clients. Early prototype; not a universal OpenAI API key or a multi-user service.
 
-The first milestone is a local prototype that can send a text prompt from Open WebUI and stream the reply. PromptPort would issue separate, revocable keys for client apps; those keys would authenticate to PromptPort, not to OpenAI. Each person would sign in through the official Codex client with their own account, subject to its supported integrations and usage limits.
+## Start
 
-## Status
+```sh
+PP_ORIGIN=http://localhost:8787 docker compose up -d --build
+docker compose exec -T promptport cat /data/setup-token
+```
 
-Design stage. No working gateway, billing behaviour, or client compatibility has been verified yet. Other providers are not part of the first milestone.
+1. Open the configured dashboard URL. Use the installation token to create your admin account. Use a unique password (at least 14 characters).
+2. Optionally enrol a 30-second authenticator in **Admin security**. Save the manual setup secret offline; this preview has no self-service 2FA reset.
+3. Select **Connect ChatGPT**. Open the displayed official verification page, choose your normal sign-in method (including Google), and enter the displayed device code. You may need to enable device code authorisation in ChatGPT security settings. PromptPort does not take your Google password. The official runner holds its own sign-in; PromptPort never sends that credential to API clients.
+4. Create an app key. In Open WebUI's admin settings add an OpenAI connection with the displayed URL ending in `/v1` and the generated PromptPort key. Choose `promptport-codex`. For containers, use an address the Open WebUI backend can reach, not its own localhost.
+
+For remote access, set `PP_ORIGIN` to the exact HTTPS dashboard origin. Use a private tunnel/reverse proxy with authentication or a trusted private network; do not expose the origin port directly to the Internet. If an access proxy protects the API path too, configure a service identity on the client or use a private network route for Open WebUI. Do not put the installation token or app keys in chat, public logs, or source control.
+
+Supported: `GET /v1/models`, `POST /v1/chat/completions`, text, streaming, revocable app keys. Not supported: embeddings, images, files, function tools, multiple accounts, usage metering, or cloud billing fallback. Availability and usage depend on the authenticated account and OpenAI's limits. Prompts are not logged by the gateway. Protect the persistent volume and backups; it holds administrative state and the runner's private login.
+
+`npm ci && npm test` runs the local HTTP integration test against a mock Codex transport. A real account and live Open WebUI are needed to verify deployment and live inference.
