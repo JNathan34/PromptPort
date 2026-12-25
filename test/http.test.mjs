@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -20,13 +20,11 @@ line({method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}});
 }});
 `,{mode:0o700});
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));const origin='http://127.0.0.1:'+port;
- const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:port,PP_ORIGIN:origin,CODEX_BIN:fake}});let cookie;
+ const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:0,PP_LOCAL_PORT:port,PP_ORIGIN:'',CODEX_BIN:fake}});let cookie;
  const call=(path,method='GET',data,token)=>fetch(origin+path,{method,headers:{origin,...(cookie?{cookie}:{}),...(token?{authorization:'Bearer '+token}:{}),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
  try{
   for(let i=0;;i++){try{assert.equal((await call('/healthz')).status,200);break;}catch(e){if(i===40)throw e;await new Promise(r=>setTimeout(r,50));}}
-  const token=(await readFile(join(tmp,'setup-token'),'utf8')).trim();
-  const base={token,name:'jacob',password:'fixture-passphrase-only'};
-  assert.equal((await call('/admin/setup','POST',{...base,token:'wrong'})).status,403);
+  const base={name:'jacob',password:'fixture-passphrase-only'};
   const setup=await call('/admin/setup','POST',base);assert.equal(setup.status,200);cookie=setup.headers.get('set-cookie').split(';')[0];
   assert.equal((await call('/admin/setup','POST',base)).status,409);
   assert.match(await (await call('/')).text(),/PromptPort/);
@@ -52,19 +50,25 @@ line({method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}});
  }finally{p.kill();await once(p,'exit');await rm(tmp,{recursive:true,force:true});}
 });
 
-test('Access bootstrap denies missing or forged assertions and disables token setup',async()=>{
- const tmp=await mkdtemp(join(tmpdir(),'pp-access-'));
- const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
- const origin='https://promptport.example.com';
- const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:port,PP_ORIGIN:origin,PP_SETUP_EMAIL:'owner@example.com',PP_ACCESS_ISSUER:'https://promptport-test.cloudflareaccess.com',PP_ACCESS_AUDIENCE:'test-audience'}});
- const call=(path,opt)=>fetch('http://127.0.0.1:'+port+path,opt);
+test('remote setup is closed before and after local admin creation',async()=>{
+ const tmp=await mkdtemp(join(tmpdir(),'pp-listeners-'));
+ async function port(){const p=createServer();p.listen(0,'127.0.0.1');await once(p,'listening');const n=p.address().port;await new Promise(r=>p.close(r));return n;}
+ const local=await port(), remote=await port();const publicOrigin='https://promptport.example.com';
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:remote,PP_LOCAL_PORT:local,PP_ORIGIN:publicOrigin}});
+ const form={name:'owner',password:'local-fixture-only-123'};
+ const localOrigin='http://127.0.0.1:'+local;
+ function post(port,path,origin,host){return fetch('http://127.0.0.1:'+port+path,{method:'POST',headers:{origin,'content-type':'application/json',...(host?{host}:{})},body:JSON.stringify(form)});}
  try{
-  for(let i=0;;i++){try{assert.equal((await call('/healthz')).status,200);break;}catch(e){if(i===40)throw e;await new Promise(r=>setTimeout(r,50));}}
-  assert.equal((await (await call('/admin/state')).json()).setupMode,'access');
-  const opts={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({name:'notowner',password:'fixture-passphrase-only'})};
-  assert.equal((await call('/setup',opts)).status,403);
-  assert.equal((await call('/setup',{...opts,headers:{...opts.headers,'cf-access-jwt-assertion':'not-a-valid-token'}})).status,403);
-  assert.notEqual((await call('/admin/setup',opts)).status,200);
-  assert.equal((await (await call('/admin/state')).json()).configured,false);
- }finally{p.kill();await once(p,'exit');await rm(tmp,{recursive:true,force:true});}
+  for(let i=0;;i++){try{assert.equal((await fetch(localOrigin+'/healthz')).status,200);break;}catch(e){if(i===40)throw e;await new Promise(r=>setTimeout(r,50));}}
+  const remoteBase='http://127.0.0.1:'+remote;
+  const state=async base=>(await fetch(base+'/admin/state')).json();
+  assert.equal((await state(remoteBase)).localSetup,false);
+  assert.equal((await state(localOrigin)).localSetup,true);
+  assert.equal((await post(remote,'/admin/setup',publicOrigin)).status,403);
+  assert.equal((await post(local,'/admin/setup','https://attacker.example')).status,403);
+  assert.equal((await post(local,'/admin/setup',localOrigin)).status,200);
+  assert.equal((await state(remoteBase)).configured,true);
+  assert.equal((await post(local,'/admin/setup',localOrigin)).status,409);
+  const signed=await post(remote,'/admin/login',publicOrigin);assert.equal(signed.status,200);assert.match(signed.headers.get('set-cookie'),/__Host-promptport.*Secure/);
+ }finally{child.kill();await once(child,'exit');await rm(tmp,{recursive:true,force:true});}
 });

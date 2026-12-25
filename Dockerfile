@@ -8,5 +8,5 @@ COPY server.mjs runner.mjs ./
 COPY public ./public
 ENV NODE_ENV=production PP_DATA=/data PP_BIND=0.0.0.0 PORT=8787
 USER node
-EXPOSE 8787
+EXPOSE 8787 8788
 CMD ["node","server.mjs"]

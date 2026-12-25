@@ -5,13 +5,12 @@ services:
     init: true
     network_mode: "${PP_NETWORK_MODE:-bridge}"
     environment:
-      PP_ORIGIN: "${PP_ORIGIN:?Set PP_ORIGIN to the exact dashboard origin}"
-      PP_SETUP_EMAIL: "${PP_SETUP_EMAIL:-}"
-      PP_ACCESS_ISSUER: "${PP_ACCESS_ISSUER:-}"
-      PP_ACCESS_AUDIENCE: "${PP_ACCESS_AUDIENCE:-}"
+      PP_ORIGIN: "${PP_ORIGIN:-}"
+      PP_LAN_ORIGIN: "${PP_LAN_ORIGIN:-}"
     pull_policy: build
     ports:
-      - "${PP_LISTEN_IP:-127.0.0.1}:8787:8787"
+      - "${PP_LAN_BIND_IP:-127.0.0.1}:${PP_LAN_HOST_PORT:-8787}:8788"
+      - "${PP_REMOTE_BIND_IP:-127.0.0.1}:${PP_REMOTE_HOST_PORT:-18787}:8787"
     volumes:
       - promptport-data:/data
     read_only: true
@@ -24,7 +23,7 @@ services:
     pids_limit: 128
     mem_limit: 1g
     healthcheck:
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:8788/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3

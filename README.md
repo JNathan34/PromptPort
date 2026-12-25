@@ -1,25 +1,25 @@
 # PromptPort
 
-Private, self-hosted bridge to a signed-in Codex agent, with a browser dashboard and scoped keys for OpenAI-compatible clients. Early prototype; not a universal OpenAI API key or a multi-user service.
+A self-hosted bridge between an OpenAI-compatible app and a signed-in Codex agent. It has a web dashboard for account setup, ChatGPT connection, and scoped app keys. This is an early single-admin prototype.
 
-## Browser-only first-run setup
+## Install on your home server
 
-For a remote installation, deploy the Compose stack through your Docker UI. Set the HTTPS dashboard origin and reserve its exact `/setup` path in your existing Cloudflare Access account. Create an allow policy for the intended admin email only. Set `PP_SETUP_EMAIL`, `PP_ACCESS_ISSUER` (your `https://team.cloudflareaccess.com` URL) and `PP_ACCESS_AUDIENCE` (the Access application audience). PromptPort verifies the signed Access assertion, audience and email itself. Open the dashboard and select **Start setup**. Leave API paths outside the setup-only policy so clients can use their own PromptPort keys.
+Import `compose.yaml` into a Docker Compose manager that can build from this Git repository. In its environment settings, set **PP_LAN_BIND_IP** to your server’s private LAN address. The default host port is **8787**; change **PP_LAN_HOST_PORT** if you need another port. If you leave the IP unset, the dashboard is bound only to localhost.
 
-## Local development
+1. On your home network, open `http://SERVER-IP:8787` and create an administrator account. This uses a browser form; no terminal, setup token or Cloudflare account is required. Keep this port on your trusted LAN and create the admin before exposing any remote access; the first local visitor can claim an unconfigured installation.
+2. Optionally add a 30-second authenticator under **Settings**. Keep the manual enrolment secret somewhere safe; there is no self-service 2FA reset in this preview.
+3. Select **Connect ChatGPT**. On the official verification page, choose your normal sign-in method, including Google. Some accounts need device code authorisation enabled in ChatGPT security settings.
+4. Create an app key. In Open WebUI, add an OpenAI connection with the base URL shown in PromptPort and the new app key. Select `promptport-codex`. Open WebUI’s backend must be able to reach the displayed address.
 
-```sh
-PP_ORIGIN=http://localhost:8787 docker compose up -d --build
-docker compose exec -T promptport cat /data/setup-token
-```
+## Optional remote access
 
-1. Open the configured dashboard URL. Use the installation token to create your admin account. Use a unique password (at least 14 characters).
-2. Optionally enrol a 30-second authenticator in **Admin security**. Save the manual setup secret offline; this preview has no self-service 2FA reset.
-3. Select **Connect ChatGPT**. Open the displayed official verification page, choose your normal sign-in method (including Google), and enter the displayed device code. You may need to enable device code authorisation in ChatGPT security settings. PromptPort does not take your Google password. The official runner holds its own sign-in; PromptPort never sends that credential to API clients.
-4. Create an app key. In Open WebUI's admin settings add an OpenAI connection with the displayed URL ending in `/v1` and the generated PromptPort key. Choose `promptport-codex`. For containers, use an address the Open WebUI backend can reach, not its own localhost.
+The remote listener is disabled until you set **PP_ORIGIN** to the HTTPS dashboard URL you expect to use. Route your reverse proxy or tunnel to the **remote** host binding (**PP_REMOTE_BIND_IP**, default localhost; **PP_REMOTE_HOST_PORT**, default 18787). Do not expose the local setup port or point a reverse proxy at it. The remote listener rejects first-run account creation even if it is reachable before setup. Once initialised, sign in remotely with your own PromptPort credentials. An additional access proxy is optional; applications using the gateway also need a route to its API.
 
-For remote access, set `PP_ORIGIN` to the exact HTTPS dashboard origin. Use a private tunnel/reverse proxy with authentication or a trusted private network; do not expose the origin port directly to the Internet. If an access proxy protects the API path too, configure a service identity on the client or use a private network route for Open WebUI. Do not put the installation token or app keys in chat, public logs, or source control.
+## Current scope
 
-Supported: `GET /v1/models`, `POST /v1/chat/completions`, text, streaming, revocable app keys. Not supported: embeddings, images, files, function tools, multiple accounts, usage metering, or cloud billing fallback. Availability and usage depend on the authenticated account and OpenAI's limits. Prompts are not logged by the gateway. Protect the persistent volume and backups; it holds administrative state and the runner's private login.
+- `GET /v1/models` and text-only `POST /v1/chat/completions` with streaming.
+- The official Codex process manages ChatGPT sign-in. App keys authenticate only to PromptPort. Supported usage depends on the account and OpenAI’s limits; no API billing fallback.
+- Not supported: embeddings, images, files, function tools, multiple accounts or usage metering.
+- Keep the data volume private. It holds admin state and the runner’s credentials. The gateway does not log prompts.
 
-`npm ci && npm test` runs the local HTTP integration test against a mock Codex transport. A real account and live Open WebUI are needed to verify deployment and live inference.
+`npm ci && npm test` runs local integration tests with a mock Codex process. Live inference and Open WebUI need a signed-in account.
