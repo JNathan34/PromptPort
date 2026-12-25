@@ -51,3 +51,20 @@ line({method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}});
   assert.equal((await call('/admin/login','POST',{...base,code:fresh})).status,200);
  }finally{p.kill();await once(p,'exit');await rm(tmp,{recursive:true,force:true});}
 });
+
+test('Access bootstrap denies missing or forged assertions and disables token setup',async()=>{
+ const tmp=await mkdtemp(join(tmpdir(),'pp-access-'));
+ const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
+ const origin='https://promptport.example.com';
+ const p=spawn(process.execPath,['server.mjs'],{env:{...process.env,PP_DATA:tmp,PORT:port,PP_ORIGIN:origin,PP_SETUP_EMAIL:'owner@example.com',PP_ACCESS_ISSUER:'https://promptport-test.cloudflareaccess.com',PP_ACCESS_AUDIENCE:'test-audience'}});
+ const call=(path,opt)=>fetch('http://127.0.0.1:'+port+path,opt);
+ try{
+  for(let i=0;;i++){try{assert.equal((await call('/healthz')).status,200);break;}catch(e){if(i===40)throw e;await new Promise(r=>setTimeout(r,50));}}
+  assert.equal((await (await call('/admin/state')).json()).setupMode,'access');
+  const opts={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({name:'notowner',password:'fixture-passphrase-only'})};
+  assert.equal((await call('/setup',opts)).status,403);
+  assert.equal((await call('/setup',{...opts,headers:{...opts.headers,'cf-access-jwt-assertion':'not-a-valid-token'}})).status,403);
+  assert.notEqual((await call('/admin/setup',opts)).status,200);
+  assert.equal((await (await call('/admin/state')).json()).configured,false);
+ }finally{p.kill();await once(p,'exit');await rm(tmp,{recursive:true,force:true});}
+});

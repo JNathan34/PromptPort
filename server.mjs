@@ -5,6 +5,7 @@ import {resolve,join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {Secret,TOTP} from 'otpauth';
 import QR from 'qrcode';
+import {createRemoteJWKSet,jwtVerify} from 'jose';
 import {runner} from './runner.mjs';
 process.umask(0o077);
 const data=resolve(process.env.PP_DATA||'./data');mkdirSync(data,{recursive:true,mode:0o700});
@@ -16,6 +17,20 @@ CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, digest TEXT UNIQUE, name TE
 `);
 const run=runner(data), origin=new URL(process.env.PP_ORIGIN||'http://localhost:8787');
 if(!['https:','http:'].includes(origin.protocol)||origin.pathname!=='/'||origin.search||origin.hash)throw Error('Set PP_ORIGIN to one HTTP(S) origin.');
+const accessEmail=process.env.PP_SETUP_EMAIL?.trim().toLowerCase();
+const accessIssuer=process.env.PP_ACCESS_ISSUER?.trim();
+const accessAudience=process.env.PP_ACCESS_AUDIENCE?.trim();
+const accessMode=Boolean(accessEmail||accessIssuer||accessAudience);
+if(accessMode&&(!accessEmail||!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(accessIssuer||'')||!accessAudience||origin.protocol!=='https:'))throw Error('All Cloudflare Access bootstrap settings and HTTPS are required.');
+const accessKeys=accessMode?createRemoteJWKSet(new URL(accessIssuer+'/cdn-cgi/access/certs')):null;
+async function approvedSetup(req){
+ const jwt=req.headers['cf-access-jwt-assertion'];
+ if(typeof jwt!=='string'||jwt.length>8192)return false;
+ try{
+  const {payload}=await jwtVerify(jwt,accessKeys,{issuer:accessIssuer,audience:accessAudience,algorithms:['RS256'],requiredClaims:['exp','iat','email']});
+  return typeof payload.email==='string'&&payload.email.toLowerCase()===accessEmail;
+ }catch{return false;}
+}
 const secure=origin.protocol==='https:', cookie=secure?'__Host-promptport':'promptport';
 const add=()=>randomBytes(32).toString('base64url'), hash=v=>createHash('sha256').update(v).digest('hex');
 const sam=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -28,7 +43,7 @@ function sid(req){const match=(req.headers.cookie||'').match(new RegExp('(?:^|; 
 function session(req){const id=sid(req);const s=id&&db.prepare('SELECT * FROM sessions WHERE digest=? AND expires>?').get(id,Date.now());if(!s)throw fail(401,'Sign in first.');return {...s,id};}
 function issue(res){const token=add();db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());db.prepare('INSERT INTO sessions VALUES (?,?,NULL)').run(hash(token),expire());res.setHeader('Set-Cookie',cookie+'='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800'+(secure?'; Secure':''));}
 const bootfile=join(data,'setup-token');let boot;
-if(!admin()){try{boot=readFileSync(bootfile,'utf8').trim();}catch{boot=add();writeFileSync(bootfile,boot+'\n',{flag:'wx',mode:0o600});}console.log('First-time setup token is in the private data volume: setup-token');}
+if(!admin()&&!accessMode){try{boot=readFileSync(bootfile,'utf8').trim();}catch{boot=add();writeFileSync(bootfile,boot+'\n',{flag:'wx',mode:0o600});}console.log('First-time setup token is in the private data volume: setup-token');}
 const limits=new Map();
 function rate(key,max,ms=60000){const now=Date.now();if(limits.size>2000)for(const [k,v] of limits)if(v.until<=now)limits.delete(k);if(limits.size>3000&&!limits.has(key))throw fail(429,'Try again shortly.');const v=limits.get(key);if(!v||v.until<=now)limits.set(key,{count:1,until:now+ms});else if(v.count>=max)throw fail(429,'Try again shortly.');else v.count++;}
 const send=(res,value,code=200)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));};
@@ -39,7 +54,7 @@ async function body(req){
 }
 const otp=(secret,name)=>new TOTP({issuer:'PromptPort',label:name,algorithm:'SHA1',digits:6,period:30,secret:Secret.fromBase32(secret)});
 function step(secret,name,value){if(typeof value!=='string'||!/^\d{6}$/.test(value))return null;const now=Date.now();const hit=otp(secret,name).validate({token:value,timestamp:now,window:1});return hit===null?null:Math.floor(now/30000)+hit;}
-const assets=new Map([['/',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/styles.css',['styles.css','text/css']],['/icon.svg',['icon.svg','image/svg+xml']]]);
+const assets=new Map([['/',['index.html','text/html']],['/setup',['index.html','text/html']],['/app.js',['app.js','application/javascript']],['/styles.css',['styles.css','text/css']],['/icon.svg',['icon.svg','image/svg+xml']]]);
 let busy=false;
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
@@ -49,10 +64,11 @@ const server=http.createServer(async(req,res)=>{
  try{
   if(m==='GET'&&assets.has(path)){const [file,mime]=assets.get(path);res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});return res.end(readFileSync(new URL('./public/'+file,import.meta.url)));}
   if(m==='GET'&&path==='/healthz')return send(res,{ok:true});
-  if(m==='GET'&&path==='/admin/state'){let logged=false;try{session(req);logged=true;}catch{}return send(res,{configured:!!admin(),logged,totp:logged&&!!admin()?.totp,base:origin.origin+'/v1'});}
-  if(m==='POST'&&path==='/admin/setup'){
+  if(m==='GET'&&path==='/admin/state'){let logged=false;try{session(req);logged=true;}catch{}return send(res,{configured:!!admin(),setupMode:accessMode?'access':'token',logged,totp:logged&&!!admin()?.totp,base:origin.origin+'/v1'});}
+  if(m==='POST'&&((path==='/setup'&&accessMode)||(path==='/admin/setup'&&!accessMode))){
    csrf(req);rate('setup',8);const b=await body(req);if(admin())throw fail(409,'Setup already completed.');
-   if(!boot||!sam(b.token,boot))throw fail(403,'Invalid installation token.');
+   if(accessMode){if(!await approvedSetup(req))throw fail(403,'Verify your email with Cloudflare Access first.');if(admin())throw fail(409,'Setup already completed.');}
+   else if(!boot||!sam(b.token,boot))throw fail(403,'Invalid installation token.');
    if(typeof b.name!=='string'||!/^[a-zA-Z0-9_.-]{3,32}$/.test(b.name)||typeof b.password!=='string'||b.password.length<14||b.password.length>128)throw fail(400,'Use 3–32 username characters and a 14–128 character password.');
    const salt=add();db.prepare('INSERT INTO admin(id,name,hash,salt) VALUES (1,?,?,?)').run(b.name,password(b.password,salt),salt);boot=null;try{writeFileSync(bootfile,'',{mode:0o600});}catch{}issue(res);return send(res,{ok:true});
   }

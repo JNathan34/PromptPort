@@ -2,7 +2,11 @@
 
 Private, self-hosted bridge to a signed-in Codex agent, with a browser dashboard and scoped keys for OpenAI-compatible clients. Early prototype; not a universal OpenAI API key or a multi-user service.
 
-## Start
+## Browser-only first-run setup
+
+For a remote installation, deploy the Compose stack through your Docker UI. Set the HTTPS dashboard origin and reserve its exact `/setup` path in your existing Cloudflare Access account. Create an allow policy for the intended admin email only. Set `PP_SETUP_EMAIL`, `PP_ACCESS_ISSUER` (your `https://team.cloudflareaccess.com` URL) and `PP_ACCESS_AUDIENCE` (the Access application audience). PromptPort verifies the signed Access assertion, audience and email itself. Open the dashboard and select **Start setup**. Leave API paths outside the setup-only policy so clients can use their own PromptPort keys.
+
+## Local development
 
 ```sh
 PP_ORIGIN=http://localhost:8787 docker compose up -d --build
