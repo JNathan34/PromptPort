@@ -72,7 +72,7 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
   if(m==='POST'&&path==='/admin/setup'){
    if(!isLAN)throw fail(403,'Create the first admin from the local network.');
    csrf(req);rate('setup',8);const b=await body(req);if(admin())throw fail(409,'Setup already completed.');
-   if(typeof b.name!=='string'||!/^[a-zA-Z0-9_.-]{3,32}$/.test(b.name)||typeof b.password!=='string'||b.password.length<14||b.password.length>128)throw fail(400,'Use 3–32 username characters and a 14–128 character password.');
+   if(typeof b.name!=='string'||!/^[a-zA-Z0-9_.-]{3,32}$/.test(b.name)||typeof b.password!=='string'||b.password.length<8||b.password.length>128)throw fail(400,'Use 3–32 username characters and a 8–128 character password.');
    const salt=add();db.prepare('INSERT INTO admin(id,name,hash,salt) VALUES (1,?,?,?)').run(b.name,password(b.password,salt),salt);issue(req,res);return send(res,{ok:true});
   }
   if(m==='POST'&&path==='/admin/login'){

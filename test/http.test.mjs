@@ -24,7 +24,8 @@ line({method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}});
  const call=(path,method='GET',data,token)=>fetch(origin+path,{method,headers:{origin,...(cookie?{cookie}:{}),...(token?{authorization:'Bearer '+token}:{}),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
  try{
   for(let i=0;;i++){try{assert.equal((await call('/healthz')).status,200);break;}catch(e){if(i===40)throw e;await new Promise(r=>setTimeout(r,50));}}
-  const base={name:'jacob',password:'fixture-passphrase-only'};
+  const base={name:'jacob',password:'fixture8'};
+  assert.equal((await call('/admin/setup','POST',{...base,password:'1234567'})).status,400);
   const setup=await call('/admin/setup','POST',base);assert.equal(setup.status,200);cookie=setup.headers.get('set-cookie').split(';')[0];
   assert.equal((await call('/admin/setup','POST',base)).status,409);
   assert.match(await (await call('/')).text(),/PromptPort/);
