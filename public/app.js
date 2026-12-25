@@ -69,7 +69,7 @@ async function draw(){
     <section class="panel card" id="account-link"><div class="card-row"><h2>ChatGPT</h2><span id="status" class="tag">Checking…</span></div>
      <p id="provider-help">Connect the account whose Codex allowance you want to use.</p>
      <div class="buttonrow"><button id="connect">Connect ChatGPT</button><button id="test" class="sub gone">Send test prompt</button><button id="disconnect" class="sub gone">Disconnect</button></div>
-     <p class="micro gone" id="test-help">A test sends one short prompt to Codex.</p>
+     <p class="micro gone" id="test-help">A test sends one short prompt using your default model.</p>
      <div id="device"></div>
     </section>
     <section class="panel card" id="usage"><div class="card-row"><h2>Codex usage</h2><button id="refreshUsage" class="sub compact-btn">Refresh</button></div><div id="usage-body"><p>Checking usage…</p></div></section>
@@ -110,9 +110,15 @@ async function draw(){
   <div id="integration" class="view">
    <section class="hero"><h1>Connect an app</h1><p>Use these settings in any client that accepts a custom OpenAI-compatible base URL.</p></section>
    <div class="overview-grid"><section class="panel card"><h2>Connection details</h2>
-    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong id="base-label">Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div id="alternate-base" hidden><strong id="alternate-label"></strong><code id="alternate-url"></code><button class="sub compact-btn" id="copyAlternate">Copy URL</button></div><div><strong>Model</strong><code>promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div><button class="sub" id="copy-setup">Copy connection details</button>
+    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong id="base-label">Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div id="alternate-base" hidden><strong id="alternate-label"></strong><code id="alternate-url"></code><button class="sub compact-btn" id="copyAlternate">Copy URL</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div><button class="sub" id="copy-setup">Copy connection details</button>
    </section><section class="panel card"><h2>What works</h2><p>Text chat, streaming responses and model discovery. No image input, embeddings, tool calls, or structured output.</p>
-   <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Local or remote access?</summary><p>On your home network, use your own server’s LAN address. No domain or Cloudflare account is needed. For access away from home, use an HTTPS address you control with a tunnel or reverse proxy, or connect through a private VPN.</p><p id="remote-state"></p><p><a href="https://github.com/JNathan34/PromptPort/blob/main/docs/install.md#optional-remote-access" target="_blank" rel="noopener noreferrer">Remote access setup guide</a></p></details><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Pick <strong>promptport-codex</strong>.</p></details></section></div>
+   <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Local or remote access?</summary><p>On your home network, use your own server’s LAN address. No domain or Cloudflare account is needed. For access away from home, use an HTTPS address you control with a tunnel or reverse proxy, or connect through a private VPN.</p><p id="remote-state"></p><p><a href="https://github.com/JNathan34/PromptPort/blob/main/docs/install.md#optional-remote-access" target="_blank" rel="noopener noreferrer">Remote access setup guide</a></p></details><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Choose one of the models it lists. If it asks for a model ID, copy one from the picker below.</p></details></section></div>
+   <section class="panel card" id="models"><div class="card-row"><h2>OpenAI models</h2><button id="refreshModels" class="sub compact-btn">Refresh list</button></div>
+    <p id="model-list-state" role="status">Checking the Codex model list…</p>
+    <label for="model-picker">Choose a model</label><select id="model-picker"><option value="promptport-codex">Automatic (promptport-codex)</option></select>
+    <div class="kv"><code id="model-id">promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model ID</button><button class="sub compact-btn" id="saveModel">Set as default</button><button class="sub compact-btn" id="testModel" hidden>Test model</button></div>
+    <p id="model-default" class="micro"></p><p id="model-result" role="status"></p>
+   </section>
   </div>
   <div id="security" class="view">
    <section class="hero"><h1>Settings</h1><p>Manage access to your PromptPort dashboard.</p></section>
@@ -128,6 +134,32 @@ async function draw(){
  output('remote-state',state.remoteBase?'A remote address is configured for this installation. Use the URL that your client can reach.':'A remote address hasn’t been set up here. The local URL is ready to use on your home network.');
  output('mfaState',state.totp?'Authenticator enabled.':'Add a six-digit code from your authenticator app when you sign in.');
  get('mfa').hidden=state.totp;
+ const automatic='promptport-codex';
+ const picker=get('model-picker');
+ let catalog={models:[],defaultModel:automatic},loadedModels=false,modelLoad=0;
+ function showSelectedModel(){
+  output('model-id',picker.value);output('model-result','');get('copyModel').textContent='Copy model ID';get('copy-setup').textContent='Copy connection details';
+  get('saveModel').hidden=!loadedModels||picker.value===catalog.defaultModel;
+  get('testModel').hidden=!catalog.connected||catalog.unavailable;
+  const selected=catalog.models.find(x=>x.id===catalog.defaultModel);
+  output('model-default',!loadedModels?'':catalog.defaultModel===automatic?'Existing clients using promptport-codex follow the Codex default.':selected?'Default for promptport-codex: '+selected.name+'. Clients that pick another model are unchanged.':'Saved default: '+catalog.defaultModel+'. If it is no longer listed, select Automatic and save it as the default.');
+ }
+ async function models(refresh=false){
+  const request=++modelLoad;
+  output('model-list-state','Checking the Codex model list…');
+  try{
+   const next=await api('provider/models'+(refresh?'?refresh=1':''));
+   if(request!==modelLoad)return;
+   const previouslySelected=loadedModels?picker.value:next.defaultModel;
+   loadedModels=true;catalog=next;
+   const fallback=el('option',next.defaultModel===automatic?'Automatic (Codex default)':'Automatic (follows your saved default)');fallback.value=automatic;
+   picker.replaceChildren(fallback,...next.models.map(m=>{const o=el('option',m.name+(m.isDefault?' (Codex default)':''));o.value=m.id;return o;}));
+   picker.value=[...picker.options].some(x=>x.value===previouslySelected)?previouslySelected:automatic;
+   output('model-list-state',next.unavailable?'Couldn’t load models. Try refreshing the list.':!next.connected?'Connect ChatGPT in Overview to see more models.':!next.models.length?'Codex didn’t return additional text models.':'Pick a model here or in your connected app. Use Test model to check access for your account.');
+   showSelectedModel();
+  }catch(e){if(request===modelLoad)output('model-list-state','Couldn’t load models. Try refreshing the list.');}
+ }
+ picker.addEventListener('change',showSelectedModel);
  const status=async()=>{
   const p=await api('provider');
   get('status').dataset.connected=String(p.connected);output('status',p.connected?'Connected':p.unavailable?'Unavailable':'Not connected');
@@ -266,8 +298,25 @@ async function draw(){
  get('logout').onclick=async()=>{try{await api('logout','POST');await draw();}catch(e){output('notice',e.message);}};
  act('copyBase',async()=>{if(await copyText(baseOnThisPage))get('copyBase').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
  act('copyAlternate',async()=>{if(alternateBase&&await copyText(alternateBase))get('copyAlternate').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
- act('copyModel',async()=>{if(await copyText('promptport-codex'))get('copyModel').textContent='Copied';else output('notice','Select the model name and copy it manually.');});
- act('copy-setup',async()=>{const ok=await copyText('Base URL: '+baseOnThisPage+'\nModel: promptport-codex\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
+ act('copyModel',async()=>{if(await copyText(picker.value))get('copyModel').textContent='Copied';else output('notice','Select the model name and copy it manually.');});
+ act('copy-setup',async()=>{const ok=await copyText('Base URL: '+baseOnThisPage+'\nModel: '+picker.value+'\nAPI Key: <your PromptPort app key>');if(ok)get('copy-setup').textContent='Copied';else output('notice','Your browser blocked copying. Copy each field manually.');});
+ act('refreshModels',()=>models(true));
+ act('saveModel',async()=>{
+  const model=picker.value;
+  const updated=await api('provider/models','PUT',{model});
+  catalog.defaultModel=updated.defaultModel;
+  picker.options[0].textContent=model===automatic?'Automatic (Codex default)':'Automatic (follows your saved default)';
+  showSelectedModel();output('model-result','Default saved.');
+ });
+ act('testModel',async()=>{
+  const model=picker.value;
+  output('model-result','Waiting for a reply from Codex…');
+  try{
+   const result=await api('provider/test','POST',{model});
+   if(picker.value===model)output('model-result',(catalog.models.find(x=>x.id===result.model)?.name||result.model)+' returned a reply.');
+   void usage().catch(()=>{});
+  }catch(e){if(picker.value===model)output('model-result',e.message);}
+ });
  act('refreshUsage',usage);
  act('test',async()=>{const n=get('device');n.replaceChildren(el('p','Waiting for a reply from Codex…'));try{await api('provider/test','POST');n.replaceChildren(el('p','Test passed. Codex returned a reply.'));await usage();}catch(e){n.replaceChildren();throw e;}});
  act('connect',async()=>{
@@ -281,10 +330,10 @@ async function draw(){
   const a=el('a','Open OpenAI sign-in');a.className='btn';a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';n.append(a);
   const details=el('details');details.append(el('summary','Scan on another device'));qrcode(details,d.qr);n.append(details);
   void automatic.then(async ok=>{if(!code.isConnected)return;if(ok||await copyText(d.code))copied();}).catch(()=>{});
-  const expires=Date.now()+14*60000;const poll=async()=>{try{if(await status()){n.replaceChildren(el('p','ChatGPT connected.'));await usage();return;}if(Date.now()<expires)timer=setTimeout(poll,3000);else n.replaceChildren(el('p','This sign-in attempt expired. Select Connect ChatGPT for a new code.'));}catch(e){output('notice',e.message);}};timer=setTimeout(poll,3000);
+  const expires=Date.now()+14*60000;const poll=async()=>{try{if(await status()){n.replaceChildren(el('p','ChatGPT connected.'));await Promise.allSettled([usage(),models(true)]);return;}if(Date.now()<expires)timer=setTimeout(poll,3000);else n.replaceChildren(el('p','This sign-in attempt expired. Select Connect ChatGPT for a new code.'));}catch(e){output('notice',e.message);}};timer=setTimeout(poll,3000);
  });
- act('disconnect',async()=>{if(!confirm('Disconnect this ChatGPT account?'))return;clearTimeout(timer);await api('provider/disconnect','POST');get('device').replaceChildren();await Promise.all([status(),usage()]);});
+ act('disconnect',async()=>{if(!confirm('Disconnect this ChatGPT account?'))return;clearTimeout(timer);await api('provider/disconnect','POST');get('device').replaceChildren();loadedModels=false;await Promise.all([status(),usage(),models()]);});
  act('mfa',async()=>{const d=await api('2fa/start','POST'),n=get('totp');n.replaceChildren();qrcode(n,d.qr);n.append(el('p','Scan with your authenticator app, or enter the setup key:'),el('code',d.manual));const f=el('form');f.id='mfaConfirm';f.innerHTML='<label for="mfaCode">Current code</label><input name="code" id="mfaCode" required inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button>Enable authenticator</button>';n.append(f);submit('mfaConfirm',async v=>{await api('2fa/confirm','POST',v);await draw();});});
- await Promise.allSettled([status().catch(e=>{output('status','Unavailable');output('notice',e.message);}),list().catch(e=>output('notice',e.message)),stats(),usage().catch(()=>{get('usage-body').replaceChildren(el('p','Usage is unavailable right now.'));})]);
+ await Promise.allSettled([models(),status().catch(e=>{output('status','Unavailable');output('notice',e.message);}),list().catch(e=>output('notice',e.message)),stats(),usage().catch(()=>{get('usage-body').replaceChildren(el('p','Usage is unavailable right now.'));})]);
 }
 draw().catch(e=>{root.textContent=e.message;});

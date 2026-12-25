@@ -97,3 +97,7 @@ dialog label{display:block;margin:12px 0 5px}dialog form button,#newSecret butto
 .endpoint-perms>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,105px);gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
 .endpoint-perms label{margin:0}.endpoint-perms code{margin-top:4px;padding:3px 5px;font-size:11px}
 .permission-detail{display:block;color:var(--mut);line-height:1.25}
+
+#models select{max-width:28rem}
+#models .kv{margin-bottom:10px}
+#model-result:empty{display:none}

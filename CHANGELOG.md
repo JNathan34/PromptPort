@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+- Discover text models through Codex and list them in compatible clients.
+- Copy model IDs, test models individually, and choose a default without reissuing keys.
+
 ## 0.1.6
 - Clearly separate local and optional remote base URLs per installation.
 - Document user-managed forwarding and optional private-network access.

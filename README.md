@@ -18,7 +18,7 @@ Import `compose.yaml` into a Docker Compose manager that can build from this Git
 1. On your home network, open `http://SERVER-IP:8787` and create an administrator account. This uses a browser form; no terminal, setup token or Cloudflare account is required. Keep this port on your trusted LAN and create the admin before exposing any remote access; the first local visitor can claim an unconfigured installation.
 2. Optionally add a 30-second authenticator under **Settings**. Keep the manual enrolment secret somewhere safe; there is no self-service 2FA reset in this preview.
 3. Select **Connect ChatGPT**. On the official verification page, choose your normal sign-in method, including Google. Some accounts need device code authorisation enabled in ChatGPT security settings.
-4. Create an app key. In Open WebUI, add an OpenAI connection with the base URL shown in PromptPort and the new app key. Select `promptport-codex`. Open WebUI is an example; other clients work if they accept a custom base URL and use the supported Chat Completions endpoints. The client’s backend must be able to reach the displayed address.
+4. Create an app key. In Open WebUI, add an OpenAI connection with the base URL shown in PromptPort and the new app key. Select one of the listed OpenAI models, or `promptport-codex` to use PromptPort’s default. Open WebUI is an example; other clients work if they accept a custom base URL and use the supported Chat Completions endpoints. The client’s backend must be able to reach the displayed address.
 
 ## Optional remote access
 

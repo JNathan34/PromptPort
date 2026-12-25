@@ -13,6 +13,7 @@ process.umask(0o077);
 const data=resolve(process.env.PP_DATA||'./data');mkdirSync(data,{recursive:true,mode:0o700});
 const db=new DatabaseSync(join(data,'promptport.db'));db.exec(`
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admin(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT, hash TEXT, salt TEXT, totp TEXT, laststep INTEGER DEFAULT -1);
 CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, expires INTEGER, pending TEXT);
 CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, digest TEXT UNIQUE, name TEXT, scope TEXT, created INTEGER, revoked INTEGER,last_used INTEGER,requests INTEGER NOT NULL DEFAULT 0,permission_mode TEXT);
@@ -48,6 +49,21 @@ const tokenTotals=`coalesce(sum(reported_input),0) AS reportedInput,coalesce(sum
  coalesce(sum(reported_turns),0) AS reportedTurns,coalesce(sum(estimated_turns),0) AS estimatedTurns`;
 
 const run=runner(data);
+const autoModel='promptport-codex';
+const defaultModel=()=>db.prepare("SELECT value FROM settings WHERE key='default_model'").get()?.value||autoModel;
+async function modelCatalog(refresh=false){
+ try{return await run.models(refresh);}catch{return {connected:null,unavailable:true,models:[]};}
+}
+async function selectModel(requested){
+ if(typeof requested!=='string'||!requested)throw fail(400,'Select a model from the PromptPort model list.');
+ const id=requested===autoModel?defaultModel():requested;
+ if(id===autoModel)return undefined;
+ const catalog=await modelCatalog();
+ if(catalog.unavailable)throw fail(503,'The Codex model list is temporarily unavailable.');
+ if(!catalog.connected)throw fail(503,'Connect ChatGPT from the PromptPort dashboard.');
+ if(!catalog.models.some(x=>x.id===id))throw fail(400,requested===autoModel?'The saved default is no longer listed. Choose a different default under Connect.':'That model is not listed by Codex. Refresh the model list and choose again.');
+ return id;
+}
 const publicOrigin=process.env.PP_ORIGIN ? new URL(process.env.PP_ORIGIN) : null;
 const pinnedLocal=process.env.PP_LAN_ORIGIN ? new URL(process.env.PP_LAN_ORIGIN) : null;
 for(const [u,proto] of [[publicOrigin,'https:'],[pinnedLocal,'http:']]){
@@ -141,14 +157,28 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
     rate('usage:'+s.id,15);
     try{return send(res,await run.usage());}catch{return send(res,{available:false,windows:[],unavailable:true});}
    }
+   if(m==='GET'&&path==='/admin/provider/models'){
+    rate('model-picker:'+s.id,20);
+    const refresh=new URL(req.url,'http://localhost').searchParams.get('refresh')==='1';
+    return send(res,{...await modelCatalog(refresh),defaultModel:defaultModel()});
+   }
+   if(m==='PUT'&&path==='/admin/provider/models'){
+    rate('model-default:'+s.id,12);
+    const {model}=await body(req);
+    if(model!==autoModel)await selectModel(model);
+    db.prepare("INSERT INTO settings(key,value) VALUES('default_model',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(model);
+    return send(res,{defaultModel:model});
+   }
    if(m==='POST'&&path==='/admin/provider/test'){
     rate('provider-test:'+s.id,6);
     if(busy)throw fail(429,'PromptPort is finishing another chat. Try again shortly.');
     busy=true;const ac=new AbortController();res.once('close',()=>{if(!res.writableEnded)ac.abort();});
     try{
      if(!(await run.status()).connected)throw fail(409,'Connect ChatGPT before testing.');
-     await run.complete([{role:'user',content:'Reply with READY and nothing else.'}],()=>{},ac.signal);
-     return send(res,{ok:true});
+     const requested=req.headers['content-type']?(await body(req)).model:autoModel;
+     const selected=await selectModel(requested);
+     await run.complete([{role:'user',content:'Reply with READY and nothing else.'}],()=>{},ac.signal,selected);
+     return send(res,{ok:true,model:selected||autoModel});
     }catch(e){throw e.status?e:fail(502,'Codex did not return a test reply. Check the connection or usage and retry.');}
     finally{busy=false;}
    }
@@ -156,7 +186,7 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    if(m==='POST'&&path==='/admin/provider/connect'){
     rate('device',4,300000);try{const d=await run.begin();return send(res,{...d,qr:await QR.toDataURL(d.url)});}catch{throw fail(503,'PromptPort could not get a sign-in code from OpenAI. Your account has not been checked yet. Try again in a moment.');}
    }
-   if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();return send(res,{ok:true});}
+   if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();db.prepare("DELETE FROM settings WHERE key='default_model'").run();return send(res,{ok:true});}
    if(m==='GET'&&path==='/admin/keys'){
     const ks=db.prepare('SELECT id,name,scope,created,revoked,last_used AS lastUsed,requests,permission_mode AS permissionMode FROM keys ORDER BY (revoked IS NOT NULL),created DESC LIMIT 200').all();
     const totals=db.prepare('SELECT key_id,'+tokenTotals+' FROM key_token_days GROUP BY key_id').all();
@@ -196,25 +226,30 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    const k=match&&db.prepare('SELECT id,scope FROM keys WHERE digest=? AND revoked IS NULL').get(hash(match[1]));
    if(!k)throw fail(401,'Invalid or revoked PromptPort key.');
    rate('key:'+k.id,30);
-   const model='promptport-codex';
-   if(m==='GET'&&path==='/v1/models'){if(keyPermissions(k.scope).models!=='read')throw fail(403,'This key can’t list models.');db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(),k.id);return send(res,{object:'list',data:[{id:model,object:'model',created:0,owned_by:'promptport'}]});}
+   if(m==='GET'&&path==='/v1/models'){
+    if(keyPermissions(k.scope).models!=='read')throw fail(403,'This key can’t list models.');
+    const {models}=await modelCatalog();
+    db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(),k.id);
+    return send(res,{object:'list',data:[{id:autoModel,object:'model',created:0,owned_by:'promptport'},...models.map(x=>({id:x.id,object:'model',created:0,owned_by:'openai'}))]});
+   }
    if(m==='POST'&&path==='/v1/chat/completions'){
     if(keyPermissions(k.scope).chatCompletions!=='write')throw fail(403,'This key can’t send chat completions.');
     const b=await body(req);
-    if(b.model!==model||b.tools?.length||b.functions?.length||(b.n!==undefined&&b.n!==1))throw fail(400,'Use promptport-codex with one text-only response and no tools.');
+    if(b.tools?.length||b.functions?.length||(b.n!==undefined&&b.n!==1))throw fail(400,'Use one text-only response and no tools.');
     const parts=x=>typeof x==='string'?x:Array.isArray(x)&&x.every(p=>p?.type==='text'&&typeof p.text==='string')?x.map(p=>p.text).join('\n'):null;
     if(!Array.isArray(b.messages)||!b.messages.length||b.messages.length>100||b.messages.some(x=>!x||!['user','assistant','system','developer'].includes(x.role)||parts(x.content)===null))throw fail(400,'Send between 1 and 100 text-only messages.');
     const msgs=b.messages.map(x=>({role:x.role,content:parts(x.content)}));if(JSON.stringify(msgs).length>80000)throw fail(413,'Conversation is too long.');
     if(busy)throw fail(429,'PromptPort is finishing another request.');
     busy=true;const ac=new AbortController();res.once('close',()=>{if(!res.writableEnded)ac.abort();});
-    const base={id:'chatcmpl-'+randomUUID(),created:Math.floor(Date.now()/1000),model};
+    const base={id:'chatcmpl-'+randomUUID(),created:Math.floor(Date.now()/1000),model:b.model};
     const sse=(v)=>{if(!res.destroyed)res.write('data: '+(typeof v==='string'?v:JSON.stringify(v))+'\n\n');};
     const chunk=(delta,finish_reason=null)=>sse({...base,object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason}]});
     let recorded=false;
     try{
      const connected=await run.status().catch(()=>({connected:false}));if(!connected.connected)throw fail(503,'Connect ChatGPT from the PromptPort dashboard.');
+     const selected=await selectModel(b.model);
      if(b.stream===true){res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});res.flushHeaders();chunk({role:'assistant'});}
-     const result=await run.complete(msgs,delta=>{if(b.stream===true)chunk({content:delta});},ac.signal);
+     const result=await run.complete(msgs,delta=>{if(b.stream===true)chunk({content:delta});},ac.signal,selected);
      const day=today();db.exec('BEGIN');
      try{
       db.prepare('UPDATE keys SET last_used=?,requests=requests+1 WHERE id=?').run(Date.now(),k.id);
