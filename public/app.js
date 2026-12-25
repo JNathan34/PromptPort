@@ -6,7 +6,7 @@ setPhoneLayout();
 compactView.addEventListener('change',setPhoneLayout);
 const root=document.querySelector('#app');
 let timer;
-const tabs=['overview','access','security'];
+const tabs=['overview','access','integration','security'];
 function setPage(){
  const hash=location.hash.slice(1);
  const page=tabs.includes(hash)?hash:'overview';
@@ -62,39 +62,138 @@ async function draw(){
   submit('account',async values=>{await api(setup?'setup':'login','POST',values);await draw();});return;
  }
  root.innerHTML=`<div class="shell workspace">
-   <section class="hero" id="overview"><h1>Overview</h1><p>Manage your ChatGPT connection and API keys.</p></section>
-   <p id="notice" class="error" role="status"></p>
-   <div class="workspace-grid">
-    <div class="primary">
-     <section class="card panel" id="account-link"><div class="card-row"><h2>ChatGPT</h2><span id="status" class="tag">Checking…</span></div><p>Connect your ChatGPT account to use it with PromptPort.</p><div class="buttonrow"><button id="connect">Connect ChatGPT</button><button id="disconnect" class="sub gone">Disconnect</button></div><div id="device"></div></section>
-     <section class="card panel" id="access"><h2>API keys</h2><p>Make a separate key for each app. Keys are shown once.</p><form id="newKey" class="keys-form"><div><label for="keyname">Name</label><input name="name" id="keyname" placeholder="Open WebUI" required maxlength="64"></div><div><label for="scope">Permission</label><select id="scope" name="scope"><option value="chat">Chat and models</option><option value="models">Models only</option></select></div><button>Create key</button></form><div id="newSecret"></div><ul id="keys"></ul></section>
-    </div>
-    <div class="secondary">
-     <section class="card panel" id="integration"><h2>Open WebUI</h2><ol class="instructions"><li>Add an OpenAI connection in <strong>Admin Panel → Settings → Connections</strong>.</li><li>Paste the URL below and a PromptPort key.</li><li>Select <strong>promptport-codex</strong>.</li></ol><div class="kv"><code id="base"></code><button class="sub" id="copyBase">Copy URL</button></div></section>
-     <section class="card panel" id="security"><h2>Two-step verification</h2><p id="mfaState"></p><button id="mfa" class="sub">Set up authenticator</button><div id="totp"></div></section>
-    </div>
-   </div></div>`;
+  <p id="notice" class="error" role="status"></p>
+  <div id="overview" class="view">
+   <section class="hero"><h1>Overview</h1><p>Your ChatGPT connection and gateway activity.</p></section>
+   <div class="overview-grid">
+    <section class="panel card" id="account-link"><div class="card-row"><h2>ChatGPT</h2><span id="status" class="tag">Checking…</span></div>
+     <p id="provider-help">Connect the account whose Codex allowance you want to use.</p>
+     <div class="buttonrow"><button id="connect">Connect ChatGPT</button><button id="test" class="sub gone">Send test prompt</button><button id="disconnect" class="sub gone">Disconnect</button></div>
+     <p class="micro gone" id="test-help">A test sends one short prompt to Codex.</p>
+     <div id="device"></div>
+    </section>
+    <section class="panel card" id="usage"><div class="card-row"><h2>Codex usage</h2><button id="refreshUsage" class="sub compact-btn">Refresh</button></div><div id="usage-body"><p>Checking usage…</p></div></section>
+   </div>
+   <dl class="stats"><div><dt>Active keys</dt><dd id="activeKeys">–</dd></div><div><dt>Chats today <span>(UTC)</span></dt><dd id="callsToday">–</dd></div><div><dt>Total chats</dt><dd id="lifetimeCalls">–</dd></div></dl>
+   <p class="micro">Activity counts are for PromptPort only. Prompt text is not logged.</p>
+  </div>
+  <div id="access" class="view">
+   <section class="hero heading-row"><div><h1>API keys</h1><p>Use a different key for each app. Revoke a key to cut off that app.</p></div><button id="open-key">Create key</button></section>
+   <div class="table-panel">
+    <div class="table-tools"><label class="sr-only" for="key-filter">Filter keys by status</label><select id="key-filter"><option value="active">Active</option><option value="all">All keys</option><option value="revoked">Revoked</option></select></div>
+    <table aria-label="PromptPort API keys"><thead><tr><th scope="col">Name</th><th scope="col">Permission</th><th scope="col">Last used</th><th scope="col">Chats</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="keys"></tbody></table>
+    <div id="keys-empty" class="table-empty" hidden></div>
+   </div>
+   <dialog id="key-dialog" aria-labelledby="key-dialog-title"><div class="card-row"><h2 id="key-dialog-title">Create an API key</h2><button id="close-key" class="quiet compact-btn">Close</button></div>
+    <form id="newKey"><label for="keyname">Name</label><input name="name" id="keyname" placeholder="e.g. Obsidian" required maxlength="64"><label for="scope">Permission</label><select id="scope" name="scope"><option value="chat">Chat and models</option><option value="models">Models only</option></select><p class="micro">Models-only keys can list the model but can’t send a prompt.</p><button>Create key</button></form>
+    <div id="newSecret"></div><p id="key-error" class="error" role="status"></p>
+   </dialog>
+  </div>
+  <div id="integration" class="view">
+   <section class="hero"><h1>Connect an app</h1><p>Use these settings in any client that accepts a custom OpenAI-compatible base URL.</p></section>
+   <div class="overview-grid"><section class="panel card"><h2>Connection details</h2>
+    <div class="config"><div><strong>Provider</strong><span>OpenAI-compatible</span></div><div><strong>Base URL</strong><code id="base"></code><button class="sub compact-btn" id="copyBase">Copy URL</button></div><div><strong>Model</strong><code>promptport-codex</code><button class="sub compact-btn" id="copyModel">Copy model</button></div><div><strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span></div></div>
+   </section><section class="panel card"><h2>What works</h2><p>Text chat, streaming responses and model discovery. No image input, embeddings, tool calls, or structured output.</p>
+   <p>Open WebUI is one example. Other apps must let you change the base URL and support Chat Completions. An app that only accepts an OpenAI key without a custom URL can’t use PromptPort.</p><details><summary>Example: Open WebUI</summary><p>Go to Admin Panel → Settings → Connections. Add an OpenAI connection with the Base URL and your PromptPort key. Pick <strong>promptport-codex</strong>.</p></details></section></div>
+  </div>
+  <div id="security" class="view">
+   <section class="hero"><h1>Settings</h1><p>Manage access to your PromptPort dashboard.</p></section>
+   <section class="panel card"><h2>Two-step verification</h2><p id="mfaState"></p><button id="mfa" class="sub">Set up authenticator</button><div id="totp"></div></section>
+  </div>
+ </div>`;
  setPage();
- output('base',state.base);output('mfaState',state.totp?'Authenticator enabled.':'Optional: use a six-digit code that refreshes every 30 seconds.');
+ output('base',state.base);output('mfaState',state.totp?'Authenticator enabled.':'Add a six-digit code from your authenticator app when you sign in.');
  get('mfa').hidden=state.totp;
- const status=async()=>{const p=await api('provider');get('status').dataset.connected=String(p.connected);output('status',p.connected?'Connected':p.unavailable?'Runner unavailable':'Not connected');get('disconnect').classList.toggle('gone',!p.connected);get('connect').classList.toggle('gone',p.connected);return p.connected;};
- const list=async()=>{const ks=await api('keys');const target=get('keys');target.replaceChildren();for(const k of ks.filter(x=>!x.revoked)){const li=el('li');li.className='row';li.append(el('span',k.name+' · '+k.scope));const b=el('button','Revoke');b.className='sub';b.addEventListener('click',async()=>{if(!confirm('Revoke this app key?'))return;try{await api('keys/'+k.id,'DELETE');await list();}catch(e){output('notice',e.message);}});li.append(b);target.append(li);}};
+ const status=async()=>{
+  const p=await api('provider');
+  get('status').dataset.connected=String(p.connected);output('status',p.connected?'Connected':p.unavailable?'Unavailable':'Not connected');
+  for(const id of ['disconnect','test','test-help'])get(id).classList.toggle('gone',!p.connected);
+  get('connect').classList.toggle('gone',p.connected);
+  output('provider-help',p.connected?'PromptPort is ready to ask Codex for replies.':'Connect the account whose Codex allowance you want to use.');
+  return p.connected;
+ };
+ async function stats(){
+  const x=await api('overview');for(const name of ['activeKeys','callsToday','lifetimeCalls'])output(name,x[name]??'–');
+ }
+ const fmtDate=value=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+ function windowName(w){
+  const n=w.durationMins;
+  if(!n)return w.kind==='primary'?'Primary window':'Secondary window';
+  if(n%10080===0)return n===10080?'Weekly window':n/10080+'-week window';
+  if(n%1440===0)return n/1440+'-day window';
+  if(n%60===0)return n/60+'-hour window';
+  return n+'-minute window';
+ }
+ async function usage(){
+  const box=get('usage-body');box.replaceChildren(el('p','Checking usage…'));
+  const info=await api('provider/usage');box.replaceChildren();
+  if(info.unavailable){box.append(el('p','OpenAI usage is temporarily unavailable. Try refreshing in a minute.'));return;}
+  if(!info.connected){box.append(el('p','Connect ChatGPT to see your Codex allowance.'));return;}
+  if(!info.available){box.append(el('p','OpenAI didn’t return allowance figures for this connection.'));return;}
+  for(const w of info.windows){
+   const block=el('div'),title=el('strong',windowName(w)),amount=el('span',w.remaining+'% remaining'),head=el('div');
+   block.className='usage-window';head.className='row';head.append(title,amount);
+   const bar=el('progress');bar.max=100;bar.value=w.remaining;bar.setAttribute('aria-label',windowName(w)+' remaining');block.append(head,bar);
+   if(w.resetsAt)block.append(el('small','Resets '+fmtDate(w.resetsAt*1000)));
+   box.append(block);
+  }
+  const stamp=el('p','Reported by OpenAI for Codex, not API credits. Updated '+fmtDate(info.checkedAt)+'.');stamp.className='micro';box.append(stamp);
+ }
+ let loadedKeys=[];
+ function table(){
+  const target=get('keys'),filter=get('key-filter').value;
+  target.replaceChildren();const rows=loadedKeys.filter(x=>filter==='all'||(filter==='revoked'?!!x.revoked:!x.revoked));
+  const empty=get('keys-empty');empty.hidden=rows.length>0;empty.textContent=filter==='active'?'No active keys. Create one to connect an app.':'No keys match this filter.';
+  const cell=(v,label)=>{const td=el('td');td.dataset.label=label;td.append(el('span',v));return td;};
+  for(const k of rows){
+   const tr=el('tr'),name=el('th',k.name),statusCell=cell(k.revoked?'Revoked':'Active','Status');
+   name.scope='row';statusCell.className=k.revoked?'key-revoked':'key-active';
+   const action=el('td');
+   if(!k.revoked){
+    const b=el('button','Revoke');b.className='sub compact-btn';b.setAttribute('aria-label','Revoke '+k.name);
+    b.onclick=async()=>{if(!confirm('Revoke “'+k.name+'”? Apps using it will stop working.'))return;b.disabled=true;try{await api('keys/'+k.id,'DELETE');await Promise.all([list(),stats()]);}catch(e){output('notice',e.message);b.disabled=false;}};
+    action.append(b);
+   }
+   tr.append(name,cell(k.scope==='chat'?'Chat and models':'Models only','Permission'),cell(k.lastUsed?fmtDate(k.lastUsed):'Never','Last used'),cell(String(k.requests??0),'Chats'),statusCell,action);target.append(tr);
+  }
+ }
+ async function list(){loadedKeys=await api('keys');table();}
+ get('key-filter').onchange=table;
+ const dialog=get('key-dialog'),form=get('newKey'),newSecret=get('newSecret');
+ get('open-key').onclick=()=>{newSecret.replaceChildren();output('key-error','');form.reset();form.hidden=false;output('key-dialog-title','Create an API key');dialog.showModal();get('keyname').focus();};
+ get('close-key').onclick=()=>{newSecret.replaceChildren();dialog.close();};
+ dialog.addEventListener('cancel',()=>newSecret.replaceChildren());
+ dialog.addEventListener('close',()=>{newSecret.replaceChildren();form.reset();});
+ form.onsubmit=async e=>{
+  e.preventDefault();const b=form.querySelector('button');b.disabled=true;output('key-error','');
+  try{
+   const d=await api('keys','POST',Object.fromEntries(new FormData(form)));form.hidden=true;output('key-dialog-title','Copy your new key');
+   const display=el('code',d.token),copy=el('button','Copy key');copy.className='sub';
+   newSecret.replaceChildren(el('p','You won’t be able to see this key after closing this window.'),display,copy);
+   copy.onclick=async()=>{if(await copyText(d.token))copy.textContent='Copied';else output('key-error','Select the key and copy it manually.');};
+   await Promise.all([list(),stats()]);
+  }catch(e){output('key-error',e.message);}finally{b.disabled=false;}
+ };
  get('logout').onclick=async()=>{try{await api('logout','POST');await draw();}catch(e){output('notice',e.message);}};
- act('copyBase',async()=>{if(!navigator.clipboard){output('notice','Select the URL and copy it manually.');return;}await navigator.clipboard.writeText(state.base);get('copyBase').textContent='Copied';});
- act('connect',async()=>{clearTimeout(timer);
- const request=api('provider/connect','POST');const automatic=startAutomaticCodeCopy(request);
- const d=await request,n=get('device');const hint=el('p','1. Copy this code.');hint.setAttribute('role','status');n.replaceChildren(hint);
- const code=el('code',d.code),copy=el('button','Copy code');copy.type='button';copy.className='sub';code.setAttribute('aria-label','OpenAI device code');
- const copied=()=>{if(!code.isConnected)return;hint.textContent='1. Code copied. Paste it on the OpenAI page.';copy.textContent='Copy again';};
- copy.onclick=async()=>{if(await copyText(d.code)){copied();return;}const range=document.createRange();range.selectNodeContents(code);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);hint.textContent='1. Your browser blocked copying. Press and hold the code to copy it.';};
- const row=el('div');row.className='kv';row.append(code,copy);n.append(row,el('p','2. Open OpenAI, choose Continue with Google, then enter the code.'));
- const a=el('a','Open OpenAI sign-in');a.className='btn';a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';n.append(a,el('p','If OpenAI asks you to enable device-code sign-in, follow its prompt and try again.'));const details=el('details');details.append(el('summary','Scan instead on another device'));qrcode(details,d.qr);n.append(details);
- void automatic.then(async ok=>{if(!code.isConnected)return;if(ok||await copyText(d.code))copied();}).catch(()=>{});
-  const expires=Date.now()+12*60000;const poll=async()=>{try{if(await status()){n.replaceChildren(el('p','ChatGPT connected.'));return;}if(Date.now()<expires)timer=setTimeout(poll,3000);else n.append(el('p','If the code has expired, start again.'));}catch(e){output('notice',e.message);}};timer=setTimeout(poll,3000);
+ act('copyBase',async()=>{if(await copyText(state.base))get('copyBase').textContent='Copied';else output('notice','Select the URL and copy it manually.');});
+ act('copyModel',async()=>{if(await copyText('promptport-codex'))get('copyModel').textContent='Copied';else output('notice','Select the model name and copy it manually.');});
+ act('refreshUsage',usage);
+ act('test',async()=>{const n=get('device');n.replaceChildren(el('p','Waiting for a reply from Codex…'));try{await api('provider/test','POST');n.replaceChildren(el('p','Test passed. Codex returned a reply.'));await usage();}catch(e){n.replaceChildren();throw e;}});
+ act('connect',async()=>{
+  clearTimeout(timer);
+  const request=api('provider/connect','POST'),automatic=startAutomaticCodeCopy(request);
+  const d=await request,n=get('device'),hint=el('p','1. Copy this code.');hint.setAttribute('role','status');n.replaceChildren(hint);
+  const code=el('code',d.code),copy=el('button','Copy code');copy.type='button';copy.className='sub';code.setAttribute('aria-label','OpenAI device code');
+  const copied=()=>{if(!code.isConnected)return;hint.textContent='1. Code copied. Paste it on the OpenAI page.';copy.textContent='Copy again';};
+  copy.onclick=async()=>{if(await copyText(d.code)){copied();return;}const range=document.createRange();range.selectNodeContents(code);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);hint.textContent='1. Your browser blocked copying. Press and hold the code to copy it.';};
+  const row=el('div');row.className='kv';row.append(code,copy);n.append(row,el('p','2. Open OpenAI, choose your sign-in method, and enter the code.'));
+  const a=el('a','Open OpenAI sign-in');a.className='btn';a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';n.append(a);
+  const details=el('details');details.append(el('summary','Scan on another device'));qrcode(details,d.qr);n.append(details);
+  void automatic.then(async ok=>{if(!code.isConnected)return;if(ok||await copyText(d.code))copied();}).catch(()=>{});
+  const expires=Date.now()+14*60000;const poll=async()=>{try{if(await status()){n.replaceChildren(el('p','ChatGPT connected.'));await usage();return;}if(Date.now()<expires)timer=setTimeout(poll,3000);else n.replaceChildren(el('p','This sign-in attempt expired. Select Connect ChatGPT for a new code.'));}catch(e){output('notice',e.message);}};timer=setTimeout(poll,3000);
  });
- act('disconnect',async()=>{if(!confirm('Disconnect this ChatGPT account?'))return;await api('provider/disconnect','POST');get('device').replaceChildren();await status();});
- submit('newKey',async value=>{const d=await api('keys','POST',value),n=get('newSecret'),b=el('button','Copy key');b.className='sub';n.replaceChildren(el('p','Copy this now. It won’t be shown again.'),el('code',d.token),b);b.onclick=async()=>{try{await navigator.clipboard.writeText(d.token);b.textContent='Copied';}catch{output('notice','Select the key and copy it manually.');}};await list();});
- act('mfa',async()=>{const d=await api('2fa/start','POST'),n=get('totp');n.replaceChildren();qrcode(n,d.qr);n.append(el('p','Scan with an authenticator app, or enter the setup key:'),el('code',d.manual));const f=el('form');f.id='mfaConfirm';f.innerHTML='<label for="mfaCode">Current code</label><input name="code" id="mfaCode" required inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button>Enable authenticator</button>';n.append(f);submit('mfaConfirm',async v=>{await api('2fa/confirm','POST',v);await draw();});});
- await Promise.all([status(),list()]);
+ act('disconnect',async()=>{if(!confirm('Disconnect this ChatGPT account?'))return;clearTimeout(timer);await api('provider/disconnect','POST');get('device').replaceChildren();await Promise.all([status(),usage()]);});
+ act('mfa',async()=>{const d=await api('2fa/start','POST'),n=get('totp');n.replaceChildren();qrcode(n,d.qr);n.append(el('p','Scan with your authenticator app, or enter the setup key:'),el('code',d.manual));const f=el('form');f.id='mfaConfirm';f.innerHTML='<label for="mfaCode">Current code</label><input name="code" id="mfaCode" required inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button>Enable authenticator</button>';n.append(f);submit('mfaConfirm',async v=>{await api('2fa/confirm','POST',v);await draw();});});
+ await Promise.allSettled([status().catch(e=>{output('status','Unavailable');output('notice',e.message);}),list().catch(e=>output('notice',e.message)),stats(),usage().catch(()=>{get('usage-body').replaceChildren(el('p','Usage is unavailable right now.'));})]);
 }
 draw().catch(e=>{root.textContent=e.message;});

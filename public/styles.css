@@ -26,24 +26,45 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .tag,.auth label,.card label{font-size:.9rem}
   .qr{width:8.5rem;max-width:100%}
 }
-/* Desktop is a two-column workspace; phones use actual section tabs. */
-.workspace{max-width:1050px}
-.workspace .hero{border:0;padding-bottom:24px}
-.workspace-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
-.primary,.secondary{min-width:0;display:flex;flex-direction:column;gap:16px}
-.panel{border:1px solid var(--line);border-radius:13px;padding:21px}
-.instructions{margin:0 0 12px;padding-left:20px;color:var(--mut)}
-.instructions li{padding:.13em 0;border:0}
-#integration .kv{align-items:flex-start;flex-direction:column}
-#device>p:not(:first-child){margin-top:12px}
-details{margin-top:12px;color:var(--mut)}summary{cursor:pointer;font-size:.9em}
-html.compact-layout .workspace-grid{display:block}
-html.compact-layout .primary,html.compact-layout .secondary{display:contents}
-html.compact-layout .workspace .hero{padding:1.5rem 0 1rem}
-html.compact-layout .panel{padding:1.15rem 0;border:0;border-bottom:1px solid var(--line);border-radius:0}
-html.compact-layout body[data-page=overview] :is(#access,#integration,#security),
-html.compact-layout body[data-page=access] :is(#overview,#account-link,#security),
-html.compact-layout body[data-page=security] :is(#overview,#account-link,#access,#integration){display:none}
-html.compact-layout body:not([data-page=overview]) .workspace-grid{padding-top:.4rem}
 
+.workspace{max-width:1050px}
+.workspace .hero{border:0;padding:54px 0 24px}
+body[data-page=overview] .view:not(#overview),body[data-page=access] .view:not(#access),body[data-page=integration] .view:not(#integration),body[data-page=security] .view:not(#security){display:none}
+.overview-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:13px;padding:20px}
+.heading-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.heading-row p{max-width:50ch}
+.micro{font-size:.85em;color:var(--mut);margin-top:10px}
+.compact-btn{min-height:36px;padding:4px 11px;font-size:.9em}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 0;border:1px solid var(--line);border-radius:12px}
+.stats div{padding:16px;min-width:0}.stats div+div{border-left:1px solid var(--line)}
+.stats dt{font-size:.91em;color:var(--mut)}.stats dt span{font-size:.8em}.stats dd{margin:3px 0 0;font-size:1.55em;font-variant-numeric:tabular-nums;font-weight:620}
+.usage-window{margin:12px 0}.usage-window .row{gap:.3em}.usage-window small{color:var(--mut)}.usage-window progress{height:8px;width:100%;accent-color:var(--good);display:block;margin:7px 0}
+.table-panel{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.table-tools{padding:12px;border-bottom:1px solid var(--line);background:var(--rail)}
+.table-tools select{width:auto;min-width:105px;min-height:37px;padding:5px 8px}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+thead{background:var(--rail)}thead th{color:var(--mut);font-weight:560;white-space:nowrap;font-size:.85em}
+th,td{padding:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+tbody tr:last-child :is(th,td){border-bottom:0}
+tbody th{font-weight:620;min-width:8ch}
+.key-active{color:var(--good)}.key-revoked{color:var(--mut)}
+.table-empty{padding:24px;text-align:center;color:var(--mut)}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;clip:rect(0,0,0,0);overflow:hidden;white-space:nowrap}
+dialog{width:min(calc(100% - 32px),460px);border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--fg);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.48)}
+dialog label{display:block;margin:12px 0 5px}dialog form button,#newSecret button{margin-top:12px}
+.config>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;padding:9px 0;border-bottom:1px solid var(--line)}
+.config>div:last-child{border-bottom:0}.config strong{flex:1 0 100%;font-size:.87em;color:var(--mut)}
+.config code{min-width:0;overflow-wrap:anywhere}
+#device>p:not(:first-child){margin-top:12px}details{margin-top:12px;color:var(--mut)}summary{cursor:pointer;font-size:.9em}
 .copy-buffer{position:fixed;top:0;left:-9999px;width:1px;height:1px;padding:0;opacity:0;font-size:16px}
+@media(max-width:740px){
+ .workspace .hero{padding:1.45rem 0 1rem}.overview-grid{display:block}.panel{margin-bottom:.75rem;padding:1rem}.stats{margin-top:.8rem}.stats div{padding:.55rem}.stats dt{font-size:.77em}.stats dd{font-size:1.35em}
+ .workspace .heading-row>button{min-height:2.75rem}
+ table,tbody,tr,th,td{display:block;width:auto}thead{position:absolute;width:1px;height:1px;margin:-1px;clip:rect(0,0,0,0);overflow:hidden}
+ tbody tr{padding:.65rem .8rem;border-bottom:1px solid var(--line)}tbody tr:last-child{border-bottom:0}
+ tbody td,tbody th{border:0;padding:.16rem 0}tbody tr td[data-label]{display:flex;gap:.35rem;align-items:baseline;justify-content:space-between;text-align:right}
+ tbody td[data-label]::before{content:attr(data-label);text-align:left;color:var(--mut);font-size:.84em;white-space:nowrap}
+ .compact-btn{min-height:38px}.rail nav a{font-size:.87rem;padding:.35rem .48rem}
+}

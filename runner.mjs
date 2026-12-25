@@ -30,7 +30,20 @@ export function runner(data) {
   pending.set(id,{resolve,reject,timer});child.stdin.write(JSON.stringify({id,method,params})+'\n');
  });}
  async function call(method,params){await start();return raw(method,params);}
- async function status(){const {account}=await call('account/read',{refreshToken:false});return {connected:account?.type==='chatgpt'};}
+ async function status(){const {account}=await call('account/read',{refreshToken:false});return {connected:account?.type==='chatgpt',plan:account?.type==='chatgpt'&&typeof account.planType==='string'?account.planType:null};}
+ async function usage(){
+  const account=await status();
+  if(!account.connected)return {...account,windows:[],available:false};
+  const native=await call('account/rateLimits/read');
+  const buckets=native?.rateLimitsByLimitId||{};
+  const result=buckets.codex||native?.rateLimits;
+  const windows=['primary','secondary'].flatMap(kind=>{
+   const w=result?.[kind];
+   if(!Number.isFinite(w?.usedPercent))return [];
+   return [{kind,remaining:Math.max(0,Math.min(100,100-w.usedPercent)),resetsAt:Number.isFinite(w.resetsAt)?w.resetsAt:null,durationMins:Number.isFinite(w.windowDurationMins)?w.windowDurationMins:null}];
+  });
+  return {...account,windows,available:windows.length>0,checkedAt:Date.now()};
+ }
  let loginId;
  async function begin(){
   if(loginId){await call('account/login/cancel',{loginId}).catch(()=>{});loginId=null;}
@@ -70,5 +83,5 @@ export function runner(data) {
    return await result;
   } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);listeners.delete(listener);call('thread/unsubscribe',{threadId:thread.id}).catch(()=>{});}
  }
- return {status,begin,logout,complete,close:()=>child?.kill()};
+ return {status,usage,begin,logout,complete,close:()=>child?.kill()};
 }
