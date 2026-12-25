@@ -1,15 +1,9 @@
-// Desktop-site mode can give a touch phone a 980px layout viewport.
-const touchInput=matchMedia('(any-pointer: coarse)');
-function setPhoneLayout(){
- const w=window.innerWidth;
- const smallScreen=Math.min(screen.width,screen.height)<=600;
- const touchPhone=navigator.maxTouchPoints>0&&(touchInput.matches||smallScreen);
- document.documentElement.classList.toggle('touch-phone',touchPhone&&w<=1200);
- document.documentElement.classList.toggle('compact-layout',w<=740||touchPhone&&w<=1200);
-}
+// Desktop-site mode expands the layout viewport. Use that viewport, not touch
+// capability, so a phone can intentionally choose the desktop workspace.
+const compactView=matchMedia('(max-width:740px)');
+function setPhoneLayout(){document.documentElement.classList.toggle('compact-layout',compactView.matches);}
 setPhoneLayout();
-window.addEventListener('resize',setPhoneLayout);
-touchInput.addEventListener('change',setPhoneLayout);
+compactView.addEventListener('change',setPhoneLayout);
 const root=document.querySelector('#app');
 let timer;
 const tabs=['overview','access','security'];
@@ -33,6 +27,28 @@ async function api(path,method='GET',data){
 const output=(id,value)=>{get(id).textContent=value;};
 function act(id,f){get(id).addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;output('notice','');try{await f();}catch(e){output('notice',e.message);}finally{b.disabled=false;}});}
 function submit(id,f){get(id).addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget,b=form.querySelector('button');b.disabled=true;output('notice','');try{await f(Object.fromEntries(new FormData(form)));}catch(e){output('notice',e.message);}finally{b.disabled=false;}});}
+// Try standard clipboard access, then the selection-based copy command for
+// browsers that omit it on HTTP LAN pages. Never report success if blocked.
+async function copyText(value){
+ if(!document.hasFocus())return false;
+ if(navigator.clipboard?.writeText){
+  try{await navigator.clipboard.writeText(value);return true;}catch{}
+ }
+ const field=el('textarea');field.value=value;field.readOnly=true;field.className='copy-buffer';
+ const previous=document.activeElement;
+ document.body.append(field);
+ try{field.focus({preventScroll:true});field.select();field.setSelectionRange(0,value.length);return document.execCommand('copy');}
+ catch{return false;}
+ finally{field.remove();if(previous instanceof HTMLElement)previous.focus({preventScroll:true});}
+}
+function startAutomaticCodeCopy(request){
+ if(!navigator.clipboard?.write||typeof ClipboardItem!=='function')return Promise.resolve(false);
+ const blob=request.then(({code})=>new Blob([code],{type:'text/plain'}));
+ blob.catch(()=>{});
+ // Start the write in the original button activation; the text arrives later.
+ try{return navigator.clipboard.write([new ClipboardItem({'text/plain':blob})]).then(()=>true,()=>false);}
+ catch{return Promise.resolve(false);}
+}
 function qrcode(parent,data){const im=el('img');im.className='qr';im.alt='Sign-in QR code';im.src=data;parent.append(im);}
 async function draw(){
  clearTimeout(timer);const state=await api('state');
@@ -65,9 +81,15 @@ async function draw(){
  const list=async()=>{const ks=await api('keys');const target=get('keys');target.replaceChildren();for(const k of ks.filter(x=>!x.revoked)){const li=el('li');li.className='row';li.append(el('span',k.name+' · '+k.scope));const b=el('button','Revoke');b.className='sub';b.addEventListener('click',async()=>{if(!confirm('Revoke this app key?'))return;try{await api('keys/'+k.id,'DELETE');await list();}catch(e){output('notice',e.message);}});li.append(b);target.append(li);}};
  get('logout').onclick=async()=>{try{await api('logout','POST');await draw();}catch(e){output('notice',e.message);}};
  act('copyBase',async()=>{if(!navigator.clipboard){output('notice','Select the URL and copy it manually.');return;}await navigator.clipboard.writeText(state.base);get('copyBase').textContent='Copied';});
- act('connect',async()=>{clearTimeout(timer);const d=await api('provider/connect','POST'),n=get('device');n.replaceChildren(el('p','1. Copy this code.'));const code=el('code',d.code),copy=el('button','Copy code');copy.type='button';copy.className='sub';code.setAttribute('aria-label','OpenAI device code');copy.onclick=async()=>{try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(d.code);copy.textContent='Copied';}catch{const range=document.createRange();range.selectNodeContents(code);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);copy.textContent='Use your browser to copy';}};
+ act('connect',async()=>{clearTimeout(timer);
+ const request=api('provider/connect','POST');const automatic=startAutomaticCodeCopy(request);
+ const d=await request,n=get('device');const hint=el('p','1. Copy this code.');hint.setAttribute('role','status');n.replaceChildren(hint);
+ const code=el('code',d.code),copy=el('button','Copy code');copy.type='button';copy.className='sub';code.setAttribute('aria-label','OpenAI device code');
+ const copied=()=>{if(!code.isConnected)return;hint.textContent='1. Code copied. Paste it on the OpenAI page.';copy.textContent='Copy again';};
+ copy.onclick=async()=>{if(await copyText(d.code)){copied();return;}const range=document.createRange();range.selectNodeContents(code);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);hint.textContent='1. Your browser blocked copying. Press and hold the code to copy it.';};
  const row=el('div');row.className='kv';row.append(code,copy);n.append(row,el('p','2. Open OpenAI, choose Continue with Google, then enter the code.'));
  const a=el('a','Open OpenAI sign-in');a.className='btn';a.href=d.url;a.target='_blank';a.rel='noopener noreferrer';n.append(a,el('p','If OpenAI asks you to enable device-code sign-in, follow its prompt and try again.'));const details=el('details');details.append(el('summary','Scan instead on another device'));qrcode(details,d.qr);n.append(details);
+ void automatic.then(async ok=>{if(!code.isConnected)return;if(ok||await copyText(d.code))copied();}).catch(()=>{});
   const expires=Date.now()+12*60000;const poll=async()=>{try{if(await status()){n.replaceChildren(el('p','ChatGPT connected.'));return;}if(Date.now()<expires)timer=setTimeout(poll,3000);else n.append(el('p','If the code has expired, start again.'));}catch(e){output('notice',e.message);}};timer=setTimeout(poll,3000);
  });
  act('disconnect',async()=>{if(!confirm('Disconnect this ChatGPT account?'))return;await api('provider/disconnect','POST');get('device').replaceChildren();await status();});

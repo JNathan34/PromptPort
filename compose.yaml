@@ -1,7 +1,7 @@
 services:
   promptport:
     build: .
-    image: promptport-local:0.1.1
+    image: promptport-local:0.1.2
     restart: unless-stopped
     init: true
     network_mode: "${PP_NETWORK_MODE:-bridge}"
