@@ -97,7 +97,7 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    }
    if(m==='GET'&&path==='/admin/provider'){try{return send(res,await run.status());}catch{return send(res,{connected:false,unavailable:true});}}
    if(m==='POST'&&path==='/admin/provider/connect'){
-    rate('device',4,300000);try{const d=await run.begin();return send(res,{...d,qr:await QR.toDataURL(d.url)});}catch{throw fail(503,'Device sign-in unavailable. Enable device code authorization in ChatGPT security settings and ensure the Codex runner is installed.');}
+    rate('device',4,300000);try{const d=await run.begin();return send(res,{...d,qr:await QR.toDataURL(d.url)});}catch{throw fail(503,'PromptPort could not get a sign-in code from OpenAI. Your account has not been checked yet. Try again in a moment.');}
    }
    if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();return send(res,{ok:true});}
    if(m==='GET'&&path==='/admin/keys')return send(res,db.prepare('SELECT id,name,scope,created,revoked FROM keys ORDER BY created DESC LIMIT 200').all());

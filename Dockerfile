@@ -1,4 +1,6 @@
 FROM node:24-bookworm-slim
+# Give the Codex subprocess the same CA roots as Node on the slim image.
+RUN node -e 'const fs=require("node:fs"); fs.mkdirSync("/etc/ssl/certs",{recursive:true}); fs.writeFileSync("/etc/ssl/certs/promptport-ca.pem",require("node:tls").rootCertificates.join(String.fromCharCode(10)));'
 ARG CODEX_VERSION=0.180.0
 RUN npm install --global --no-audit --no-fund "@openai/codex@${CODEX_VERSION}" && codex --version
 WORKDIR /app
@@ -6,7 +8,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && mkdir /data && chown node:node /data
 COPY server.mjs runner.mjs ./
 COPY public ./public
-ENV NODE_ENV=production PP_DATA=/data PP_BIND=0.0.0.0 PORT=8787
+ENV NODE_ENV=production PP_DATA=/data PP_BIND=0.0.0.0 PORT=8787 SSL_CERT_FILE=/etc/ssl/certs/promptport-ca.pem
 USER node
 EXPOSE 8787 8788
 CMD ["node","server.mjs"]
