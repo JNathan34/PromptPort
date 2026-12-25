@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+- OpenAI-style All, Restricted and Read only API key presets.
+- Restricted keys can independently list models or write chat completions.
+- Edit active key permissions without rotating the key. Existing permissions are preserved.
+
 ## 0.1.4
 - Per-key token counts, 7/30-day history and CSV export.
 - Reported counts and estimates are labelled separately; no retroactive estimates.

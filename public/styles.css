@@ -86,3 +86,14 @@ dialog label{display:block;margin:12px 0 5px}dialog form button,#newSecret butto
  .usage-days{display:table}.usage-days thead{display:table-header-group;position:static;width:auto;height:auto;margin:0;clip:auto;overflow:visible}
  .usage-days tbody{display:table-row-group}.usage-days tr{display:table-row}.usage-days th,.usage-days td{display:table-cell;padding:7px;font-size:.76em}.usage-days td{border-bottom:1px solid var(--line)}
 }
+
+.permission-field{border:0;margin:14px 0 0;padding:0;min-width:0}.permission-field legend{font-size:14px}
+.permission-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--rail);border:1px solid var(--line);border-radius:9px}
+.permission-tabs label{position:relative;display:block;margin:0;cursor:pointer;text-align:center}
+.permission-tabs input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.permission-tabs span{display:flex;min-height:40px;align-items:center;justify-content:center;border:1px solid transparent;border-radius:7px;padding:4px}
+.permission-tabs input:checked+span{background:var(--bg);border-color:var(--line);font-weight:650}
+.permission-tabs input:focus-visible+span{outline:2px solid var(--mut);outline-offset:1px}
+.endpoint-perms>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,105px);gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.endpoint-perms label{margin:0}.endpoint-perms code{margin-top:4px;padding:3px 5px;font-size:11px}
+.permission-detail{display:block;color:var(--mut);line-height:1.25}

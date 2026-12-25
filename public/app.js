@@ -85,7 +85,20 @@ async function draw(){
     <div id="keys-empty" class="table-empty" hidden></div>
    </div>
    <dialog id="key-dialog" aria-labelledby="key-dialog-title"><div class="card-row"><h2 id="key-dialog-title">Create an API key</h2><button id="close-key" class="quiet compact-btn">Close</button></div>
-    <form id="newKey"><label for="keyname">Name</label><input name="name" id="keyname" placeholder="e.g. Obsidian" required maxlength="64"><label for="scope">Permission</label><select id="scope" name="scope"><option value="chat">Chat and models</option><option value="models">Models only</option></select><p class="micro">Models-only keys can list the model but can’t send a prompt.</p><button>Create key</button></form>
+    <form id="newKey">
+     <label for="keyname">Name</label><input name="name" id="keyname" placeholder="e.g. Obsidian" required maxlength="64">
+     <fieldset class="permission-field"><legend>Permissions</legend><div class="permission-tabs">
+      <label><input type="radio" name="permissionMode" value="all" checked><span>All</span></label>
+      <label><input type="radio" name="permissionMode" value="restricted"><span>Restricted</span></label>
+      <label><input type="radio" name="permissionMode" value="read_only"><span>Read only</span></label>
+     </div></fieldset>
+     <p id="permission-hint" class="micro">List models and send chat completions.</p>
+     <div id="restricted-endpoints" class="endpoint-perms" hidden>
+      <div><label for="perm-models">Models <code>GET /v1/models</code></label><select id="perm-models" name="models"><option value="none">None</option><option value="read">Read</option></select></div>
+      <div><label for="perm-chat">Chat completions <code>POST /v1/chat/completions</code></label><select id="perm-chat" name="chatCompletions"><option value="none">None</option><option value="write">Write</option></select></div>
+     </div>
+     <button id="key-save">Create key</button>
+    </form>
     <div id="newSecret"></div><p id="key-error" class="error" role="status"></p>
    </dialog>
    <dialog id="key-usage-dialog" aria-labelledby="key-usage-title">
@@ -182,6 +195,9 @@ async function draw(){
   const url=URL.createObjectURL(new Blob([[header,...rows].join('\n')+'\n'],{type:'text/csv;charset=utf-8'}));
   const link=el('a');link.href=url;link.download='promptport-token-usage.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
+ const getPermissions=k=>k.permissions||{mode:k.scope==='models'?'read_only':'all',models:'read',chatCompletions:k.scope==='models'?'none':'write'};
+ const permissionLabels={all:'All',restricted:'Restricted',read_only:'Read only'};
+ function permissionDetail(p){return [p.models==='read'?'Models':null,p.chatCompletions==='write'?'Chat completions':null].filter(Boolean).join(' · ');}
  let loadedKeys=[];
  function table(){
   const target=get('keys'),filter=get('key-filter').value;
@@ -191,29 +207,50 @@ async function draw(){
   for(const k of rows){
    const tr=el('tr'),name=el('th',k.name),statusCell=cell(k.revoked?'Revoked':'Active','Status');
    name.scope='row';statusCell.className=k.revoked?'key-revoked':'key-active';
+   const p=getPermissions(k), permission=cell(permissionLabels[p.mode]||'Restricted','Permissions');
+   if(p.mode==='restricted'){const detail=el('small',permissionDetail(p));detail.className='permission-detail';permission.querySelector('span').append(detail);}
    const action=el('td'), usageLink=el('button','Usage');action.className='key-actions';usageLink.className='sub compact-btn';
    usageLink.setAttribute('aria-label','View usage for '+k.name);
    usageLink.onclick=()=>{usageKey=k;usageRange.value='30';output('key-usage-title',k.name+' · token usage');usageDialog.showModal();void loadKeyUsage(k);};
    action.append(usageLink);
    if(!k.revoked){
+    const edit=el('button','Edit');edit.className='sub compact-btn';edit.setAttribute('aria-label','Edit permissions for '+k.name);
+    edit.onclick=()=>openKey(k);action.append(edit);
     const b=el('button','Revoke');b.className='sub compact-btn';b.setAttribute('aria-label','Revoke '+k.name);
     b.onclick=async()=>{if(!confirm('Revoke “'+k.name+'”? Apps using it will stop working.'))return;b.disabled=true;try{await api('keys/'+k.id,'DELETE');await Promise.all([list(),stats()]);}catch(e){output('notice',e.message);b.disabled=false;}};
     action.append(b);
    }
-   tr.append(name,cell(k.scope==='chat'?'Chat and models':'Models only','Permission'),cell(k.lastUsed?fmtDate(k.lastUsed):'Never','Last used'),cell(String(k.requests??0),'Chats'),cell(showTokens(k.tokens),'Tokens'),statusCell,action);target.append(tr);
+   tr.append(name,permission,cell(k.lastUsed?fmtDate(k.lastUsed):'Never','Last used'),cell(String(k.requests??0),'Chats'),cell(showTokens(k.tokens),'Tokens'),statusCell,action);target.append(tr);
   }
  }
  async function list(){loadedKeys=await api('keys');table();}
  get('key-filter').onchange=table;
  const dialog=get('key-dialog'),form=get('newKey'),newSecret=get('newSecret');
- get('open-key').onclick=()=>{newSecret.replaceChildren();output('key-error','');form.reset();form.hidden=false;output('key-dialog-title','Create an API key');dialog.showModal();get('keyname').focus();};
+ let editing=null;
+ const mode=()=>form.querySelector('input[name="permissionMode"]:checked').value;
+ function updatePermissions(){
+  const selected=mode(),custom=selected==='restricted';
+  get('restricted-endpoints').hidden=!custom;
+  get('perm-models').disabled=!custom;get('perm-chat').disabled=!custom;
+  output('permission-hint',custom?'Choose which endpoints this key can use. Chat-only keys may need the model ID entered manually.':selected==='read_only'?'List models only. This key can’t send a message.':'List models and send chat completions.');
+ }
+ form.querySelectorAll('input[name="permissionMode"]').forEach(r=>r.addEventListener('change',updatePermissions));
+ function openKey(key=null){
+  editing=key;newSecret.replaceChildren();output('key-error','');form.reset();form.hidden=false;get('keyname').readOnly=!!key;
+  if(key){const p=getPermissions(key);get('keyname').value=key.name;const radio=[...form.querySelectorAll('input[name="permissionMode"]')].find(x=>x.value===p.mode);if(radio)radio.checked=true;get('perm-models').value=p.models;get('perm-chat').value=p.chatCompletions;}
+  updatePermissions();output('key-dialog-title',key?'Edit API key permissions':'Create an API key');output('key-save',key?'Save permissions':'Create key');dialog.showModal();(key?form.querySelector('input[name="permissionMode"]:checked'):get('keyname')).focus();
+ }
+ get('open-key').onclick=()=>openKey();
  get('close-key').onclick=()=>{newSecret.replaceChildren();dialog.close();};
  dialog.addEventListener('cancel',()=>newSecret.replaceChildren());
- dialog.addEventListener('close',()=>{newSecret.replaceChildren();form.reset();});
+ dialog.addEventListener('close',()=>{editing=null;newSecret.replaceChildren();form.reset();});
  form.onsubmit=async e=>{
   e.preventDefault();const b=form.querySelector('button');b.disabled=true;output('key-error','');
   try{
-   const d=await api('keys','POST',Object.fromEntries(new FormData(form)));form.hidden=true;output('key-dialog-title','Copy your new key');
+   const permissions={mode:mode(),models:get('perm-models').value,chatCompletions:get('perm-chat').value};
+   if(permissions.mode==='restricted'&&permissions.models==='none'&&permissions.chatCompletions==='none'){output('key-error','Allow at least one endpoint.');return;}
+   if(editing){await api('keys/'+editing.id,'PATCH',{permissions});dialog.close();await list();return;}
+   const d=await api('keys','POST',{name:get('keyname').value,permissions});form.hidden=true;output('key-dialog-title','Copy your new key');
    const display=el('code',d.token),copy=el('button','Copy key');copy.className='sub';
    newSecret.replaceChildren(el('p','You won’t be able to see this key after closing this window.'),display,copy);
    copy.onclick=async()=>{if(await copyText(d.token))copy.textContent='Copied';else output('key-error','Select the key and copy it manually.');};

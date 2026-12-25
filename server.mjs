@@ -8,13 +8,14 @@ import QR from 'qrcode';
 import {isIP} from 'node:net';
 import {runner} from './runner.mjs';
 import {standardUsage} from './token-usage.mjs';
+import {keyPermissions,parseKeyPermissions} from './key-permissions.mjs';
 process.umask(0o077);
 const data=resolve(process.env.PP_DATA||'./data');mkdirSync(data,{recursive:true,mode:0o700});
 const db=new DatabaseSync(join(data,'promptport.db'));db.exec(`
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS admin(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT, hash TEXT, salt TEXT, totp TEXT, laststep INTEGER DEFAULT -1);
 CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, expires INTEGER, pending TEXT);
-CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, digest TEXT UNIQUE, name TEXT, scope TEXT, created INTEGER, revoked INTEGER,last_used INTEGER,requests INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS keys(id TEXT PRIMARY KEY, digest TEXT UNIQUE, name TEXT, scope TEXT, created INTEGER, revoked INTEGER,last_used INTEGER,requests INTEGER NOT NULL DEFAULT 0,permission_mode TEXT);
 CREATE TABLE IF NOT EXISTS day_counts(day TEXT PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS key_token_days(
  key_id TEXT NOT NULL, day TEXT NOT NULL,
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS key_token_days(
 const keyColumns=new Set(db.prepare('PRAGMA table_info(keys)').all().map(x=>x.name));
 if(!keyColumns.has('last_used'))db.exec('ALTER TABLE keys ADD COLUMN last_used INTEGER');
 if(!keyColumns.has('requests'))db.exec('ALTER TABLE keys ADD COLUMN requests INTEGER NOT NULL DEFAULT 0');
+if(!keyColumns.has('permission_mode'))db.exec('ALTER TABLE keys ADD COLUMN permission_mode TEXT');
 const today=()=>new Date().toISOString().slice(0,10);
 function recordUsage(id,t,day){
  if(!t)return;
@@ -154,10 +156,10 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    }
    if(m==='POST'&&path==='/admin/provider/disconnect'){await run.logout();return send(res,{ok:true});}
    if(m==='GET'&&path==='/admin/keys'){
-    const ks=db.prepare('SELECT id,name,scope,created,revoked,last_used AS lastUsed,requests FROM keys ORDER BY (revoked IS NOT NULL),created DESC LIMIT 200').all();
+    const ks=db.prepare('SELECT id,name,scope,created,revoked,last_used AS lastUsed,requests,permission_mode AS permissionMode FROM keys ORDER BY (revoked IS NOT NULL),created DESC LIMIT 200').all();
     const totals=db.prepare('SELECT key_id,'+tokenTotals+' FROM key_token_days GROUP BY key_id').all();
     const byId=new Map(totals.map(({key_id,...tokens})=>[key_id,tokens]));
-    return send(res,ks.map(k=>({...k,tokens:byId.get(k.id)||null})));
+    return send(res,ks.map(({permissionMode,...k})=>({...k,permissions:keyPermissions(k.scope,permissionMode),tokens:byId.get(k.id)||null})));
    }
    const keyDetail=/^\/admin\/keys\/([0-9a-f-]{36})\/usage$/.exec(path);
    if(m==='GET'&&keyDetail){
@@ -170,9 +172,20 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
     return send(res,{key,range,first,through:today(),rows,totals});
    }
    if(m==='POST'&&path==='/admin/keys'){
-    const b=await body(req);if(typeof b.name!=='string'||b.name.trim().length<1||b.name.length>64||!['chat','models'].includes(b.scope))throw fail(400,'Set a name and valid permission.');
+    const b=await body(req), perms=parseKeyPermissions(b);
+    if(typeof b.name!=='string'||b.name.trim().length<1||b.name.length>64)throw fail(400,'Enter a key name up to 64 characters.');
+    if(!perms)throw fail(400,'Choose a permission preset and allow at least one endpoint.');
     if(db.prepare('SELECT count(*) AS n FROM keys WHERE revoked IS NULL').get().n>=50)throw fail(409,'Revoke an existing key first.');
-    const id=randomUUID(),token='pp_'+add();db.prepare('INSERT INTO keys (id,digest,name,scope,created,revoked) VALUES (?,?,?,?,?,NULL)').run(id,hash(token),b.name.trim(),b.scope,Date.now());return send(res,{id,token},201);
+    const id=randomUUID(),token='pp_'+add();
+    db.prepare('INSERT INTO keys (id,digest,name,scope,created,revoked,permission_mode) VALUES (?,?,?,?,?,NULL,?)').run(id,hash(token),b.name.trim(),perms.scope,Date.now(),perms.mode);
+    return send(res,{id,token},201);
+   }
+   if(m==='PATCH'&&/^\/admin\/keys\/[0-9a-f-]{36}$/.test(path)){
+    const id=path.split('/').pop(), b=await body(req), perms=parseKeyPermissions(b);
+    if(!perms)throw fail(400,'Choose a permission preset and allow at least one endpoint.');
+    const result=db.prepare('UPDATE keys SET scope=?,permission_mode=? WHERE id=? AND revoked IS NULL').run(perms.scope,perms.mode,id);
+    if(!result.changes)throw fail(404,'Active API key not found.');
+    return send(res,{ok:true,permissions:keyPermissions(perms.scope,perms.mode)});
    }
    if(m==='DELETE'&&/^\/admin\/keys\/[0-9a-f-]{36}$/.test(path)){db.prepare('UPDATE keys SET revoked=? WHERE id=? AND revoked IS NULL').run(Date.now(),path.split('/').pop());return send(res,{ok:true});}
   }
@@ -182,9 +195,9 @@ function listener(isLAN){return http.createServer(async(req,res)=>{
    if(!k)throw fail(401,'Invalid or revoked PromptPort key.');
    rate('key:'+k.id,30);
    const model='promptport-codex';
-   if(m==='GET'&&path==='/v1/models'){db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(),k.id);return send(res,{object:'list',data:[{id:model,object:'model',created:0,owned_by:'promptport'}]});}
+   if(m==='GET'&&path==='/v1/models'){if(keyPermissions(k.scope).models!=='read')throw fail(403,'This key can’t list models.');db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(),k.id);return send(res,{object:'list',data:[{id:model,object:'model',created:0,owned_by:'promptport'}]});}
    if(m==='POST'&&path==='/v1/chat/completions'){
-    if(k.scope!=='chat')throw fail(403,'This key cannot run prompts.');
+    if(keyPermissions(k.scope).chatCompletions!=='write')throw fail(403,'This key can’t send chat completions.');
     const b=await body(req);
     if(b.model!==model||b.tools?.length||b.functions?.length||(b.n!==undefined&&b.n!==1))throw fail(400,'Use promptport-codex with one text-only response and no tools.');
     const parts=x=>typeof x==='string'?x:Array.isArray(x)&&x.every(p=>p?.type==='text'&&typeof p.text==='string')?x.map(p=>p.text).join('\n'):null;
