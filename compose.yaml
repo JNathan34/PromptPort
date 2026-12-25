@@ -3,6 +3,7 @@ services:
     build: .
     restart: unless-stopped
     init: true
+    network_mode: "${PP_NETWORK_MODE:-bridge}"
     environment:
       PP_ORIGIN: "${PP_ORIGIN:?Set PP_ORIGIN to the exact dashboard origin}"
     ports:

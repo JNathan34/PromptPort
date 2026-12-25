@@ -8,6 +8,7 @@ export function runner(data) {
  function start(){
   if(ready)return ready;
   const env={PATH:process.env.PATH,LANG:'C.UTF-8',HOME:dir,CODEX_HOME:dir};
+  for(const key of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','https_proxy','http_proxy','all_proxy','no_proxy','SSL_CERT_FILE','SSL_CERT_DIR'])if(process.env[key])env[key]=process.env[key];
   child=spawn(process.env.CODEX_BIN||'codex',['-c','model_provider="openai"','-c','cli_auth_credentials_store="file"','-c','web_search="disabled"','--disable','shell_tool','--disable','unified_exec','--disable','multi_agent','--disable','multi_agent_v2','--disable','apps','--disable','plugins','app-server','--listen','stdio://'],{env,cwd:work,stdio:['pipe','pipe','ignore']});
   const proc=child;
   const reset=()=>{if(child!==proc)return;child=null;ready=null;for(const x of pending.values()){clearTimeout(x.timer);x.reject(Error('Codex process unavailable'));}pending.clear();for(const f of listeners)f({method:'runner/stopped'});};
