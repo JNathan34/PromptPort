@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+- Add optional account profiles with independent sign-ins, defaults and usage. Existing installations keep their original data under Main.
+- Queue incoming requests, limit parallel turns and cancel requests when a client leaves or loses access.
+- Add stateless Responses with typed streaming events alongside Chat Completions.
+- Accept inline images, UTF-8 documents, object output schemas and client-defined function calls on both endpoints.
+- Give Responses its own permission. Existing keys retain their previous access and may now appear as Restricted.
+- Rename or rotate a key without losing usage history. Search active and revoked keys.
+- Show live queue counts and 7 or 30 days of UTC activity. Generate JSON, cURL, Python and JavaScript examples.
+- Update the responsive dashboard, improve keyboard navigation and run the test fixture on Windows as well as Unix.
+
 ## 0.1.8
 - Choose model-specific thinking effort, save it as the gateway default, or send a per-request override.
 - Model tests show latency and reported or estimated tokens; copy a ready-to-edit request example.

@@ -1,33 +1,97 @@
-# Connect a client
+# Connect an app
 
-In PromptPort, create a key with **All** permissions, or **Restricted** with **Models → Read** and **Chat completions → Write**. In your client, choose **OpenAI-compatible** or **OpenAI** with a custom Base URL.
+Create a key under **API keys**, then open **Connect**. Your client needs a custom OpenAI-compatible base URL and the relevant endpoint permission.
 
 | Field | Value |
 | --- | --- |
-| Base URL | The value in PromptPort’s **Connect** tab, including `/v1` |
-| API key | Your PromptPort app key |
-| Model | Pick a listed OpenAI model or use `promptport-codex` for the saved default. |
+| Base URL | The address under **Connect**, including `/v1` |
+| API key | The PromptPort key for this app |
+| Model | A listed model ID or `promptport-codex` for the saved default |
 
-Use the local base URL for clients on your network; use your own remote URL only if you configured remote access. A domain is not required locally. The client’s backend must be able to reach whichever URL you use. A container on your server cannot use its own localhost to reach a different container. Keep keys and the admin login separate.
+Use a base URL the client’s backend can reach. Localhost in a container points back to that container. A domain is optional on a LAN. For access away from home, see [remote access](install.md#optional-remote-access).
 
-Supported: GET `/v1/models`; POST `/v1/chat/completions` for text messages with or without streaming. Model list-only keys cannot send chats. Clients that require the Responses API, tool calls, structured responses, multimodal requests, embeddings, or a fixed OpenAI hostname aren’t compatible.
+For **Open WebUI**, open Admin Panel → Settings → Connections. Add an OpenAI connection with the base URL and key. Allow **Models** and **Chat Completions**. Refresh model discovery if only the old entry appears.
 
-**Open WebUI example:** use Admin Panel → Settings → Connections → OpenAI-compatible connection, enter the URL and key, and pick an available model. Refresh the connection’s model list if you only see the old entry. Set up other clients using the same values if they support a custom Chat Completions endpoint.
+## App keys
 
-## Key permissions
+| Permission | Method and path | Action |
+| --- | --- | --- |
+| Models | `GET /v1/models` | List models |
+| Chat Completions | `POST /v1/chat/completions` | Send a conversation using `messages` |
+| Responses | `POST /v1/responses` | Send a stateless request using `input` |
 
-- **All** can list models and send chat completions. It does not provide dashboard or account access.
-- **Read only** can list models. It cannot send prompts.
-- **Restricted** lets you allow each supported endpoint separately. If Models is disabled, a compatible client may need the model ID entered manually.
+**All** enables all three endpoints. **Read only** enables model listing. **Restricted** lets you pick endpoints individually. Without Models access you may need to type the model ID manually. App keys cannot access the admin dashboard.
 
-You can edit an active key’s permissions without issuing a new key. Existing keys keep their previous access after an upgrade.
+Under **API keys → Edit**, rename an app or change its permissions without changing the key. **Rotate key** immediately invalidates the previous secret and reveals its replacement once. Save the new key and update the app. **Revoke key** disables the key permanently. Rotation, revocation and loss of write permission cancel affected queued and active requests. The provider may still count work already done. All three actions retain usage history.
 
-## Choosing a model
+Keys from 0.1.x keep their original endpoints. To enable Responses on an existing key, choose **Edit → Restricted → Responses → Write** and save.
 
-**Connect → OpenAI models** lists the text models returned by Codex. Listings can be cached by Codex and do not guarantee access on your plan; **Test model** sends one short request to check. You can copy a model ID for clients without discovery. **Set as default** changes what existing clients using `promptport-codex` receive; a model chosen explicitly by a client is unaffected. Select **Automatic** and save to go back to the native Codex default.
+## Examples
 
-### Thinking effort
+**Connect → Example API request** builds JSON, cURL, Python and JavaScript examples for the selected model, effort and endpoint. For these shell examples, set `PROMPTPORT_BASE` to your base URL without a trailing slash and `PROMPTPORT_KEY` to an app key in a private environment. Keep keys out of browser bundles and public logs.
 
-Under **Connect → OpenAI models**, pick a model and one of the thinking levels its Codex listing reports. **Set as default** applies the model and effort to requests that use `promptport-codex`. To restore normal Codex selection, pick **Automatic** and **Model default**, then save. Clients that choose a named model use that model’s default effort unless they send an explicit override.
+### Chat Completions
 
-Clients that accept extra Chat Completions parameters can send `reasoning_effort` in the request JSON. Open **Example API request** to copy an example. Unsupported levels are rejected before inference. Test prompts consume the connected account’s allowance but aren’t assigned to an application key.
+```sh
+curl "$PROMPTPORT_BASE/chat/completions" \
+  -H "Authorization: Bearer $PROMPTPORT_KEY" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"promptport-codex","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+Read `choices[0].message.content`. For streaming, send `"stream":true`, read `choices[0].delta` chunks and stop at `[DONE]`. To request a final reported usage chunk, include `"stream_options":{"include_usage":true}`.
+
+### Responses
+
+```sh
+curl -N "$PROMPTPORT_BASE/responses" \
+  -H "Authorization: Bearer $PROMPTPORT_KEY" \
+  -H "Content-Type: application/json" \
+  --data '{"model":"promptport-codex","instructions":"Answer briefly.","input":"Hello","store":false,"stream":true}'
+```
+
+Read typed server-sent events, including `response.output_text.delta` and a terminal `response.completed` or `response.failed`. For ordinary JSON, omit `stream` and read text from `output[0].content[0].text`. The OpenAI SDK provides an `output_text` helper.
+
+Supply a string or a list of message items in `input`. Replay prior output items with the next input for conversation history. Each call creates a fresh Codex thread. Storage, background jobs, conversation IDs, response retrieval and `previous_response_id` are unavailable.
+
+## Models and thinking effort
+
+The dashboard lists text models reported by Codex. The catalogue is cached for up to two minutes. A listing does not guarantee plan access. **Test model** sends a short request using the selected settings and consumes allowance without billing an app key.
+
+A client using `promptport-codex` follows the dashboard’s saved model and effort. To restore native selection, choose **Automatic** and **Model default**, then save. A named client model uses that model’s own default effort. Override the effort with `reasoning_effort` in Chat Completions or `reasoning.effort` in Responses. Use a level listed for the chosen model.
+
+## Inputs and outputs
+
+- Send up to 100 conversation items. The JSON body limit is 4 MiB. The normalised conversation, including decoded documents, function definitions and schema, must fit 80,000 characters.
+- Include up to four inline attachments in user messages. Only base64 data URLs are accepted. PromptPort does not download remote URLs, read local paths or resolve file IDs.
+- For images, select a model labelled **images**. Use PNG, JPEG or WebP. Chat Completions accepts `{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}}`. Responses accepts `{"type":"input_image","image_url":"data:image/png;base64,…"}`.
+- For documents, use UTF-8 plain text, Markdown, CSV or JSON. Chat Completions accepts `{"type":"file","file":{"filename":"notes.md","file_data":"data:text/markdown;base64,…"}}`. For Responses, use `{"type":"input_file","filename":"notes.md","file_data":"data:text/markdown;base64,…"}`. PDFs and office binaries are unsupported.
+- For object output, use `response_format.type = "json_schema"` with `response_format.json_schema.schema` in Chat Completions, or `text.format.type = "json_schema"` with `text.format.schema` in Responses. Use a Codex-compatible object schema. Validate the result in your app. Schemas and functions cannot be combined in one request.
+- Embeddings, audio, generated images, provider-hosted tools and multiple completions are outside this gateway. Generation controls such as sampling temperature and output token limits are not forwarded. Do not rely on them for quotas or formatting.
+
+### Client functions
+
+Send up to 32 distinct function tools. For Responses, a tool can look like this.
+
+```json
+{
+  "type": "function",
+  "name": "lookup_colour",
+  "description": "Look up an item's colour",
+  "parameters": {
+    "type": "object",
+    "properties": {"item": {"type": "string"}},
+    "required": ["item"]
+  }
+}
+```
+
+For Chat Completions, put the name, description and parameters inside `{"type":"function","function":{…}}`. Use automatic tool choice or `"none"`. Forced selection, strict argument validation and parallel calls are unsupported. The gateway returns at most one requested function per turn. When functions are enabled, streamed text is buffered until Codex chooses between text and a function.
+
+1. Inspect the returned `function_call` item or assistant `tool_calls`. Treat names and arguments as untrusted. Check them against the expected schema and authorise the operation in your app.
+2. Execute allowed functions in your client. PromptPort never runs your functions.
+3. Resend the conversation including the returned call. Append a Responses `function_call_output` with the matching `call_id` and string `output`, or a Chat Completions `tool` message with matching `tool_call_id` and text `content`.
+
+## Failures
+
+An unsupported input returns 400, a missing or revoked key 401, a denied endpoint 403 and oversized input 413. For 429, honour `Retry-After` and see [queue settings](install.md#request-queue). If streaming has already begun, handle a Chat Completions error chunk or `response.failed`. Partial output is not a completed answer.

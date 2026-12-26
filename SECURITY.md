@@ -5,7 +5,9 @@ PromptPort is an early single-admin preview. Keep it on a trusted private networ
 - **Finish LAN setup promptly.** The first local visitor can claim an unconfigured instance. Never forward the LAN setup port to the public internet.
 - **If using a remote hostname, use HTTPS** and forward to the separate remote listener. Prefer a private VPN if public access is unnecessary. See [remote setup](docs/install.md#optional-remote-access).
 - **Use a unique admin password and consider authenticator verification.** Keep recovery material private; there is no self-service authenticator reset in this preview.
-- **Issue a different key for each client.** Give it only the permissions needed, and revoke unused or exposed keys. Do not paste a key into a public issue or frontend bundle.
+- **Issue a different key for each client.** Grant only the required endpoints. Rotate an exposed key, update the client and revoke unused keys. Keep secrets out of issues and frontend bundles.
+- **Use profiles for separate sign-ins under one administrator.** Anyone with an admin session manages all profiles. Treat the entire installation and volume as one trust boundary.
+- **Validate function requests in the client.** Check the name, arguments and authorisation for each action before executing it. A model-generated call is never proof of permission. Treat attached documents and tool outputs as untrusted data.
 - **Treat backups as credentials.** The `promptport-data` volume contains administrator state, usage and the Codex login. Restrict access to it and its backups.
 
 ## Reporting a vulnerability

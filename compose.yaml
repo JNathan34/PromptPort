@@ -1,11 +1,14 @@
 services:
   promptport:
     build: .
-    image: promptport-local:0.1.8
+    image: promptport-local:0.2.0
     restart: unless-stopped
     init: true
     network_mode: "${PP_NETWORK_MODE:-bridge}"
     environment:
+      PP_CONCURRENCY: "${PP_CONCURRENCY:-1}"
+      PP_QUEUE_SIZE: "${PP_QUEUE_SIZE:-8}"
+      PP_QUEUE_TIMEOUT_MS: "${PP_QUEUE_TIMEOUT_MS:-30000}"
       PP_ORIGIN: "${PP_ORIGIN:-}"
       PP_LAN_ORIGIN: "${PP_LAN_ORIGIN:-}"
     pull_policy: build

@@ -1,1 +1,395 @@
-<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>PromptPort</title><link rel="icon" href="/icon.svg"><script src="/theme.js"></script><link rel="stylesheet" href="/styles.css"><script src="/app.js" type="module"></script></head><body><aside class="rail" id="rail" hidden><div class="brand"><img src="/icon.svg" width="26" height="26" alt=""><strong>PromptPort</strong></div><nav aria-label="Dashboard"><a href="#overview">Overview</a><a href="#access">API keys</a><a href="#integration">Connect</a><a href="#security">Settings</a></nav><button id="logout" class="quiet">Sign out</button></aside><main id="app" aria-live="polite">Loading…</main></body></html>
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>PromptPort</title>
+    <link rel="icon" href="/icon.svg" />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <aside class="rail" id="rail" hidden>
+      <a class="brand" href="#overview"
+        ><img src="/icon.svg" width="34" height="34" alt="" /><strong>PromptPort</strong></a
+      >
+      <nav aria-label="Dashboard">
+        <a href="#overview"><i data-icon="overview"></i>Overview</a>
+        <a href="#access"><i data-icon="key"></i>API keys</a>
+        <a href="#integration"><i data-icon="connect"></i>Connect</a>
+        <a href="#security"><i data-icon="settings"></i>Settings</a>
+      </nav>
+      <div class="installation">
+        <i data-icon="server"></i>
+        <div><strong id="installation"></strong><small id="version"></small></div>
+      </div>
+      <button id="logout" class="quiet"><i data-icon="logout"></i>Sign out</button>
+    </aside>
+    <main id="app" tabindex="-1">Loading…</main>
+    <template id="dashboard">
+      <div class="workspace">
+        <div class="profile-bar" id="profile-bar" hidden>
+          <label for="profile-choice"><i data-icon="account"></i>Account profile</label>
+          <select id="profile-choice"></select>
+        </div>
+        <p id="notice" class="error" role="status"></p>
+        <div id="overview" class="view">
+          <header class="heading-row">
+            <h1>Overview</h1>
+            <div class="toolbar">
+              <a class="queue-info" href="#security" title="See request limits in Settings"
+                ><i data-icon="activity"></i><span id="queue">Checking queue…</span></a
+              >
+              <button id="refreshUsage" class="sub compact-btn"><i data-icon="refresh"></i>Refresh</button>
+            </div>
+          </header>
+          <div class="overview-grid">
+            <section class="panel" id="account-link">
+              <div class="card-row">
+                <h2><i data-icon="account"></i>ChatGPT</h2>
+                <span id="status" class="tag">Checking…</span>
+              </div>
+              <p id="provider-help">Connect the account whose Codex allowance you want to use.</p>
+              <div class="default-model" id="profile" hidden>
+                <a id="profile-link" href="#integration"
+                  ><span id="profile-name"></span><i data-icon="arrow"></i
+                ></a>
+              </div>
+              <div class="buttonrow">
+                <button id="connect" hidden>Connect ChatGPT<i data-icon="arrow"></i></button>
+                <button id="test" hidden><i data-icon="send"></i>Send test prompt</button>
+                <button id="disconnect" class="quiet" hidden>Disconnect</button>
+              </div>
+              <p class="micro" hidden id="test-help">A test uses a small amount of your Codex allowance.</p>
+              <div id="device" role="status"></div>
+            </section>
+            <section class="panel" id="usage">
+              <h2><i data-icon="meter"></i>Codex allowance</h2>
+              <div id="usage-body"><p>Checking usage…</p></div>
+            </section>
+          </div>
+          <section id="next-step" class="panel card-row" hidden>
+            <div>
+              <h2>Connect your first app</h2>
+              <p>Create a key, then use it with the base URL under Connect.</p>
+            </div>
+            <a href="#access" class="btn sub">Go to API keys<i data-icon="arrow"></i></a>
+          </section>
+          <dl class="stats panel">
+            <div>
+              <dt><i data-icon="key"></i>Active keys</dt>
+              <dd id="activeKeys">–</dd>
+            </div>
+            <div>
+              <dt><i data-icon="messages"></i>Requests today</dt>
+              <dd id="callsToday">–</dd>
+            </div>
+            <div>
+              <dt><i data-icon="tokens"></i>Tokens today</dt>
+              <dd id="tokensToday">–</dd>
+            </div>
+            <div>
+              <dt><i data-icon="clock"></i>Total requests</dt>
+              <dd id="lifetimeCalls">–</dd>
+            </div>
+          </dl>
+          <section id="activity-panel" class="panel">
+            <div class="card-row">
+              <h2><i data-icon="activity"></i>Gateway activity</h2>
+              <div class="toolbar">
+                <div class="segments" role="group" aria-label="Chart metric">
+                  <button aria-pressed="true" id="requests-chart">Requests</button
+                  ><button aria-pressed="false" id="tokens-chart">Tokens</button>
+                </div>
+                <select id="period" aria-label="Chart period">
+                  <option value="7">7 days</option>
+                  <option value="30">30 days</option>
+                </select>
+              </div>
+            </div>
+            <div id="activity"><p>Loading activity…</p></div>
+            <p class="micro">Days start at midnight UTC. A ~ marks totals that include estimates.</p>
+          </section>
+        </div>
+        <div id="access" class="view">
+          <header class="heading-row">
+            <div>
+              <h1>API keys</h1>
+              <p>Give each app its own key and permissions.</p>
+            </div>
+            <button id="open-key"><i data-icon="plus"></i>Create key</button>
+          </header>
+          <div class="table-panel panel">
+            <div class="table-tools">
+              <label class="search"
+                ><i data-icon="search"></i
+                ><input
+                  type="search"
+                  id="key-search"
+                  aria-label="Search keys by name"
+                  placeholder="Search keys"
+              /></label>
+              <select id="key-filter" aria-label="Filter keys by status">
+                <option value="active">Active</option>
+                <option value="all">All keys</option>
+                <option value="revoked">Revoked</option>
+              </select>
+            </div>
+            <table aria-label="PromptPort API keys">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Permission</th>
+                  <th scope="col">Last used</th>
+                  <th scope="col">Requests</th>
+                  <th scope="col">Tokens</th>
+                  <th scope="col">Status</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="keys"></tbody>
+            </table>
+            <div id="keys-empty" role="status" hidden></div>
+          </div>
+          <dialog id="key-dialog" aria-labelledby="key-dialog-title">
+            <div class="card-row">
+              <h2 id="key-dialog-title">Create an API key</h2>
+              <button id="close-key" class="quiet compact-btn">Close</button>
+            </div>
+            <form id="newKey">
+              <label for="keyname">Name</label
+              ><input name="name" id="keyname" placeholder="e.g. Open WebUI" required maxlength="64" />
+              <fieldset class="permission-field">
+                <legend>Permissions</legend>
+                <div class="permission-tabs">
+                  <label
+                    ><input type="radio" name="permissionMode" value="all" checked /><span>All</span></label
+                  >
+                  <label
+                    ><input type="radio" name="permissionMode" value="restricted" /><span
+                      >Restricted</span
+                    ></label
+                  >
+                  <label
+                    ><input type="radio" name="permissionMode" value="read_only" /><span>Read only</span></label
+                  >
+                </div>
+              </fieldset>
+              <p id="permission-hint" class="micro"></p>
+              <div id="restricted-endpoints" class="endpoint-perms" hidden>
+                <div>
+                  <label for="perm-models">Models <code>GET /v1/models</code></label
+                  ><select id="perm-models" name="models">
+                    <option value="none">None</option>
+                    <option value="read">Read</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="perm-chat">Chat Completions <code>POST /v1/chat/completions</code></label
+                  ><select id="perm-chat" name="chatCompletions">
+                    <option value="none">None</option>
+                    <option value="write">Write</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="perm-responses">Responses <code>POST /v1/responses</code></label
+                  ><select id="perm-responses" name="responses">
+                    <option value="none">None</option>
+                    <option value="write">Write</option>
+                  </select>
+                </div>
+              </div>
+              <button id="key-save">Create key</button>
+              <div class="buttonrow" id="key-maintenance" hidden>
+                <button type="button" id="rotate-key" class="sub">Rotate key</button>
+                <button type="button" id="revoke-key" class="sub danger">Revoke key</button>
+              </div>
+            </form>
+            <div id="newSecret"></div>
+            <p id="key-error" class="error" role="status"></p>
+          </dialog>
+          <dialog id="key-usage-dialog" aria-labelledby="key-usage-title">
+            <div class="card-row">
+              <h2 id="key-usage-title">Key usage</h2>
+              <button id="close-usage" class="quiet compact-btn">Close</button>
+            </div>
+            <div class="usage-tools">
+              <label for="usage-range">Period</label
+              ><select id="usage-range">
+                <option value="7">Last 7 days</option>
+                <option value="30" selected>Last 30 days</option></select
+              ><button class="sub compact-btn" id="export-usage" disabled>Download CSV</button>
+            </div>
+            <div id="key-usage-body" role="status"></div>
+          </dialog>
+        </div>
+        <div id="integration" class="view">
+          <header>
+            <h1>Connect an app</h1>
+            <p>Use a client that accepts a custom OpenAI-compatible base URL.</p>
+          </header>
+          <div class="overview-grid">
+            <section class="panel">
+              <h2><i data-icon="connect"></i>Connection details</h2>
+              <div class="config">
+                <div>
+                  <strong id="base-label">Base URL</strong><code id="base"></code
+                  ><button class="sub compact-btn" id="copyBase">Copy URL</button>
+                </div>
+                <div id="alternate-base" hidden>
+                  <strong id="alternate-label"></strong><code id="alternate-url"></code
+                  ><button class="sub compact-btn" id="copyAlternate">Copy URL</button>
+                </div>
+                <div>
+                  <strong>API key</strong><span>Generate one in <a href="#access">API keys</a>.</span>
+                </div>
+              </div>
+              <button class="sub" id="copy-setup">Copy connection details</button>
+            </section>
+            <section class="panel">
+              <h2><i data-icon="code"></i>Client setup</h2>
+              <p>
+                Choose Chat Completions or stateless Responses. Both support streaming, inline images, text
+                files and client functions.
+              </p>
+              <details>
+                <summary>Open WebUI</summary>
+                <p>
+                  Go to Admin Panel → Settings → Connections. Add an OpenAI connection with your base URL and
+                  key. Allow model listing and Chat Completions on the key.
+                </p>
+              </details>
+              <details>
+                <summary>Local or remote access?</summary>
+                <p id="remote-state"></p>
+                <p>
+                  Use an address the client can reach. Inside a container, localhost points back to that
+                  container.
+                </p>
+                <a
+                  href="https://github.com/JNathan34/PromptPort/blob/main/docs/install.md#optional-remote-access"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Remote access guide</a
+                >
+              </details>
+              <details>
+                <summary>Compatibility and limits</summary>
+                <p>
+                  Send the full conversation each time. Use inline PNG, JPEG, WebP or text files. Client apps
+                  must validate and run any requested functions. No embeddings, server-side history or remote
+                  file downloads.
+                </p>
+              </details>
+            </section>
+          </div>
+          <section class="panel" id="models">
+            <div class="card-row">
+              <h2><i data-icon="settings"></i>OpenAI models</h2>
+              <button id="refreshModels" class="sub compact-btn">Refresh list</button>
+            </div>
+            <p id="model-list-state" role="status">Checking the Codex model list…</p>
+            <div class="model-controls">
+              <div>
+                <label for="model-picker">Choose a model</label
+                ><select id="model-picker">
+                  <option value="promptport-codex">Automatic</option>
+                </select>
+              </div>
+              <div>
+                <label for="effort-picker">Thinking effort</label
+                ><select id="effort-picker" aria-describedby="effort-help" disabled>
+                  <option value="">Model default</option>
+                </select>
+              </div>
+            </div>
+            <p id="effort-help" class="micro"></p>
+            <div class="kv">
+              <code id="model-id">promptport-codex</code
+              ><button class="sub compact-btn" id="copyModel">Copy model ID</button
+              ><button class="compact-btn" id="saveModel" hidden>Set as default</button
+              ><button class="sub compact-btn" id="testModel" hidden>Test model</button>
+            </div>
+            <p id="model-default" class="micro"></p>
+            <p id="model-result" role="status"></p>
+          </section>
+          <section class="panel">
+            <div class="card-row">
+              <h2><i data-icon="code"></i>Example API request</h2>
+              <div class="toolbar">
+                <select id="example-api" aria-label="Example API">
+                  <option value="chat/completions">Chat Completions</option>
+                  <option value="responses">Responses</option>
+                </select>
+                <select id="example-lang" aria-label="Example format">
+                  <option>JSON</option>
+                  <option>cURL</option>
+                  <option>Python</option>
+                  <option>JavaScript</option>
+                </select>
+              </div>
+            </div>
+            <p id="example-help"></p>
+            <pre><code id="example-json"></code></pre>
+            <button class="sub compact-btn" id="copyExample">Copy JSON</button>
+          </section>
+        </div>
+        <div id="security" class="view">
+          <header>
+            <h1>Settings</h1>
+            <p>Manage your dashboard and sign-in preferences.</p>
+          </header>
+          <section class="panel appearance">
+            <h2><i data-icon="theme"></i>Appearance</h2>
+            <label for="theme-picker">Theme for this browser</label
+            ><select id="theme-picker">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </section>
+          <section class="panel">
+            <h2><i data-icon="lock"></i>Two-step verification</h2>
+            <p id="mfaState"></p>
+            <button id="mfa" class="sub">Set up authenticator</button>
+            <div id="totp"></div>
+          </section>
+          <section class="panel" id="profiles">
+            <h2><i data-icon="account"></i>Account profiles</h2>
+            <p>
+              Each profile has its own ChatGPT sign-in, app keys, default model and activity. Apps always use
+              the profile that issued their key.
+            </p>
+            <form id="rename-profile" class="profile-form">
+              <div>
+                <label for="profile-name-input">Current profile</label
+                ><input id="profile-name-input" name="name" required maxlength="32" />
+              </div>
+              <button class="sub">Rename</button>
+              <button type="button" class="sub danger" id="remove-profile" hidden>Remove</button>
+            </form>
+            <form id="add-profile" class="profile-form">
+              <div>
+                <label for="new-profile">New profile</label
+                ><input id="new-profile" name="name" placeholder="e.g. Work" required maxlength="32" />
+              </div>
+              <button class="sub"><i data-icon="plus"></i>Add profile</button>
+            </form>
+            <p class="micro" id="profile-help"></p>
+            <p role="status" id="profile-result"></p>
+          </section>
+          <section class="panel">
+            <h2><i data-icon="server"></i>Request limits</h2>
+            <p id="limits"></p>
+            <p>
+              Change these limits in the server’s Compose settings. All profiles, apps and test prompts share
+              the same queue.
+            </p>
+          </section>
+        </div>
+      </div>
+    </template>
+  </body>
+</html>

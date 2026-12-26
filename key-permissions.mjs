@@ -1,19 +1,35 @@
-// Modes describe the UI preset. The legacy scope column remains the source
-// of allowed actions, so upgrading never grants existing keys more access.
-export function keyPermissions(scope,mode){
- const models=scope==='chat'||scope==='models';
- const chat=scope==='chat'||scope==='chat_only';
- return {mode:mode==='restricted'?'restricted':scope==='chat'?'all':scope==='models'?'read_only':'restricted',models:models?'read':'none',chatCompletions:chat?'write':'none'};
+// The legacy scope values keep precisely their old endpoints on upgrade.
+// New combinations use new scope values, which older builds deny by default.
+const scopes = [null, 'models', 'chat_only', 'chat', 'responses_only', 'models_responses', 'inference', 'all'];
+
+export function keyPermissions(scope, mode) {
+  const bits = Math.max(0, scopes.indexOf(scope));
+  return {
+    mode: mode === 'restricted' ? 'restricted' : bits === 7 ? 'all' : bits === 1 ? 'read_only' : 'restricted',
+    models: bits & 1 ? 'read' : 'none',
+    chatCompletions: bits & 2 ? 'write' : 'none',
+    responses: bits & 4 ? 'write' : 'none',
+  };
 }
-export function parseKeyPermissions(payload){
- const p=payload?.permissions;
- if(p===undefined&&['chat','models'].includes(payload?.scope)){
-  const scope=payload.scope;return {scope,mode:scope==='chat'?'all':'read_only'};
- }
- if(!p||Array.isArray(p)||typeof p!=='object')return null;
- if(p.mode==='all')return {scope:'chat',mode:'all'};
- if(p.mode==='read_only')return {scope:'models',mode:'read_only'};
- if(p.mode!=='restricted'||!['none','read'].includes(p.models)||!['none','write'].includes(p.chatCompletions))return null;
- const models=p.models==='read',chat=p.chatCompletions==='write';
- return models||chat?{scope:models?(chat?'chat':'models'):'chat_only',mode:'restricted'}:null;
+
+export function parseKeyPermissions(payload) {
+  const p = payload?.permissions;
+  if (p === undefined && ['chat', 'models'].includes(payload?.scope))
+    return { scope: payload.scope, mode: payload.scope === 'chat' ? 'restricted' : 'read_only' };
+  if (!p || Array.isArray(p) || typeof p !== 'object') return null;
+  if (p.mode === 'all') return { scope: 'all', mode: 'all' };
+  if (p.mode === 'read_only') return { scope: 'models', mode: 'read_only' };
+  const { models, chatCompletions, responses = 'none' } = p;
+  if (
+    p.mode !== 'restricted' ||
+    !['none', 'read'].includes(models) ||
+    !['none', 'write'].includes(chatCompletions) ||
+    !['none', 'write'].includes(responses)
+  )
+    return null;
+  const scope =
+    scopes[
+      Number(models === 'read') + 2 * Number(chatCompletions === 'write') + 4 * Number(responses === 'write')
+    ];
+  return scope ? { scope, mode: 'restricted' } : null;
 }

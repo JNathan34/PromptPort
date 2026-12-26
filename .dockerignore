@@ -3,3 +3,8 @@ data/
 .env
 *.db*
 *.log
+.git/
+fixtures/
+test/
+scripts/
+docs/

@@ -1,1 +1,23 @@
-{"name":"promptport","version":"0.1.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","test":"node --test"},"dependencies":{"js-tiktoken":"1.0.21","otpauth":"9.6.0","qrcode":"1.5.4"}}
+{
+  "name": "promptport",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "test:ui": "node scripts/dashboard-check.mjs"
+  },
+  "dependencies": {
+    "js-tiktoken": "1.0.21",
+    "otpauth": "9.6.0",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.66.1"
+  }
+}

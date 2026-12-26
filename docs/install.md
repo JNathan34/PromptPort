@@ -31,7 +31,31 @@ No domain is needed on your LAN. For a public hostname, use your own domain or H
 | `PP_REMOTE_BIND_IP` | `127.0.0.1` | Host interface the reverse proxy can reach |
 | `PP_REMOTE_HOST_PORT` | `18787` | Port for the remote listener on the host |
 
+## Optional account profiles
+
+**Main** uses your original Codex home, keys, model settings and activity. For another sign-in, open **Settings → Account profiles**, enter a name and choose **Add profile**. Connect that account in Overview, then create its app keys. The selector appears above the dashboard when multiple profiles exist. Renaming a profile keeps its bindings. The selected profile affects dashboard views and newly created keys only.
+
+The same administrator manages up to three profiles. They share a request queue but have separate credentials, model lists, defaults, app keys, usage and Codex processes. There is no automatic account switching. If one account is unavailable, its apps must wait for that account. To move an app, create a new key in the destination profile and update the app. Revoke its old key.
+
+To remove an additional profile, export any usage history you need and revoke all of its active keys. Select that profile in Settings and choose **Remove**. This signs it out and hides the profile and its history. It does not erase historical rows or the profile directory from the private data volume. Main can be renamed or disconnected but cannot be removed.
+
+## Request queue
+
+Every app and dashboard test uses the same queue. Configure it in the stack environment and recreate the container to apply changes. The defaults suit a small home server.
+
+| Setting | Default | Range | Purpose |
+| --- | --- | --- | --- |
+| `PP_CONCURRENCY` | `1` | 1–4 | Maximum active Codex turns. Each gets a separate thread. |
+| `PP_QUEUE_SIZE` | `8` | 0–32 | Waiting requests. Set to zero for immediate rejection when busy. |
+| `PP_QUEUE_TIMEOUT_MS` | `30000` | 1000–120000 | Longest time to wait for a slot, in milliseconds. |
+
+The server returns HTTP 429 with `Retry-After` when the queue is full or the wait expires. App keys also allow 30 requests per minute, including model discovery. A turn has a separate 90-second timeout. Give client and proxy timeouts room for both the queue and the turn. Disable response buffering on an SSE proxy. More simultaneous turns increase memory use and share the same account allowance.
+
 ## Update or recover
+
+Before upgrading from 0.1.x, back up the entire private volume. After upgrading, check **API keys → Edit**. Existing keys keep exactly their original endpoint permissions. To use Responses, grant Responses write access. Choose **All** only if the app should have every supported endpoint.
+
+**For a rollback, restore the matching pre-upgrade volume.** Older builds do not understand profile bindings or the new permissions. Secondary profiles issue keys in a distinct format that 0.1.8 rejects.
 
 In a Docker dashboard, pull the updated Git ref and redeploy with image rebuilding enabled. In a local checkout, pull the new source and run `docker compose up -d --build`. Keep the named `promptport-data` volume. It contains your admin database, key hashes, usage totals and Codex login, and must be backed up and stored privately. Do not use volume-removing commands during a routine update. Before a rollback across a database migration, keep an off-server copy of the volume; newer tables may not be understood by older builds.
 
