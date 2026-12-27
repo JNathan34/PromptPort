@@ -19,7 +19,9 @@
         <a href="#overview"><i data-icon="overview"></i>Overview</a>
         <a href="#access"><i data-icon="key"></i>API keys</a>
         <a href="#integration"><i data-icon="connect"></i>Connect</a>
-        <a href="#security"><i data-icon="settings"></i>Settings</a>
+        <a href="#security"
+          ><i data-icon="settings"></i>Settings<span id="update-dot" hidden>Update available</span></a
+        >
       </nav>
       <div class="installation">
         <i data-icon="server"></i>
@@ -339,8 +341,27 @@
         <div id="security" class="view">
           <header>
             <h1>Settings</h1>
-            <p>Manage your dashboard and sign-in preferences.</p>
+            <p>Manage server updates, sign-in and dashboard preferences.</p>
           </header>
+          <section class="panel" id="updates" aria-labelledby="updates-title">
+            <div class="card-row">
+              <h2 id="updates-title"><i data-icon="download"></i>Server updates</h2>
+              <span class="tag" id="installed-version"></span>
+            </div>
+            <div role="status" aria-live="polite" aria-atomic="true">
+              <p id="update-status">Reading server status…</p>
+              <p id="update-detail" hidden></p>
+            </div>
+            <div id="release-info" hidden>
+              <p id="release-summary"></p>
+              <a id="release-link" target="_blank" rel="noopener noreferrer">Release notes ↗</a>
+            </div>
+            <div class="buttonrow" id="update-actions" hidden>
+              <button id="install-update" hidden><i data-icon="download"></i><span></span></button>
+              <button class="sub" id="check-updates"><i data-icon="refresh"></i>Check for updates</button>
+            </div>
+            <p class="micro" id="update-checked" hidden></p>
+          </section>
           <section class="panel appearance">
             <h2><i data-icon="theme"></i>Appearance</h2>
             <label for="theme-picker">Theme for this browser</label

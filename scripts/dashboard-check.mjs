@@ -3,6 +3,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import { gateway } from '../fixtures/gateway.mjs';
 import { sampleActivity } from '../fixtures/activity.mjs';
+import { checkUpdates } from './update-check.mjs';
 
 const browserName = process.argv[2] || 'chromium';
 const browser = await { chromium, firefox, webkit }[browserName].launch();
@@ -221,6 +222,7 @@ try {
     await seeded.close();
   }
   assert.deepEqual(errors, []);
+  await checkUpdates(browser);
   console.log(browserName + ' passed' + (browserName === 'chromium' ? ' with axe accessibility checks.' : '.'));
 } finally {
   await browser.close();

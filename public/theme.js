@@ -8,8 +8,14 @@
     if (choices.includes(saved)) preference = saved;
   } catch {}
   function apply() {
-    document.documentElement.dataset.colour =
-      preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
+    const root = document.documentElement;
+    const colour = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
+    if (root.dataset.colour === colour) return;
+    // Swap foreground and background together. Hover transitions would
+    // otherwise leave light text on a light canvas during a theme change.
+    root.dataset.switchingTheme = '';
+    root.dataset.colour = colour;
+    requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.switchingTheme));
   }
   function set(value) {
     if (!choices.includes(value)) return;

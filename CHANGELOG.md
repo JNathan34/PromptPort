@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+- Check for signed stable releases in **Settings → Server updates**. Select **Update to v…** to install a compatible release on the server.
+- Finish existing requests, snapshot SQLite, check every listener and reconnect the dashboard. Restore the previous application and database automatically if the trial fails or is interrupted.
+- Keep installed app updates in the private volume across container restarts. Run the gateway as the existing unprivileged user with a read-only image and no Docker socket.
+- Set `PP_UPDATES` to `manual` for on-demand checks or `off` to disable checks and installation. The default is `auto`. Installation always requires an administrator.
+- Expose the running application version at `/healthz`. Servers on older versions need a [one-time rebuild](docs/install.md#update-or-recover).
+
 ## 0.2.0
 - Add optional account profiles with independent sign-ins, defaults and usage. Existing installations keep their original data under Main.
 - Queue incoming requests, limit parallel turns and cancel requests when a client leaves or loses access.

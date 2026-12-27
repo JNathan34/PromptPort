@@ -3,3 +3,5 @@ data/
 .env
 *.db*
 *.log
+*.dpapi
+promptport-update.json

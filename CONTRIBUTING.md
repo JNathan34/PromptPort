@@ -29,3 +29,12 @@ npm run test:ui -- webkit
 ```
 
 The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data.
+
+## Publish a stable release
+
+The update tests sign disposable packages with temporary keys and exercise a real process restart and rollback. They need no release credentials or live GitHub access. Run the backend and dashboard tests before publication.
+
+1. Update `package.json`, both root version fields in `package-lock.json`, the Compose image tag and the changelog. Increment `runtime` in `update-package.mjs` if a release requires a new launcher, Node or Codex runtime. Changes to locked production dependencies already require a rebuild.
+2. Commit the reviewed source. From a clean checkout on the signing workstation, run `./scripts/sign-release.ps1 -Summary "Short plain-text summary" -Destination "/path/to/promptport-update.json"` with a new output path outside the repository. The script signs the committed files and verifies the result. Only run this script from trusted source.
+3. Push the release commit and a matching `vX.Y.Z` tag. Create a draft GitHub Release for that tag, attach **promptport-update.json**, and publish as the latest stable release. A push to the branch alone does not distribute an update.
+4. Verify the published asset in a disposable instance and confirm a restart keeps the new version. Keep the private signing material off GitHub, Docker and application servers. The Windows helper reads a current-user protected key under `%LOCALAPPDATA%\PromptPort`. Maintain a separate protected recovery copy. Losing the signing identity requires a trusted runtime rebuild for existing servers.

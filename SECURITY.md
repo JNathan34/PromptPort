@@ -9,6 +9,7 @@ PromptPort is an early single-admin preview. Keep it on a trusted private networ
 - **Use profiles for separate sign-ins under one administrator.** Anyone with an admin session manages all profiles. Treat the entire installation and volume as one trust boundary.
 - **Validate function requests in the client.** Check the name, arguments and authorisation for each action before executing it. A model-generated call is never proof of permission. Treat attached documents and tool outputs as untrusted data.
 - **Treat backups as credentials.** The `promptport-data` volume contains administrator state, usage and the Codex login. Restrict access to it and its backups.
+- **Use the signed update channel.** The administrator can install verified stable PromptPort releases. The server contacts GitHub directly without sending app keys, cookies, prompts or Codex credentials. Use `PP_UPDATES=manual` or `off` to control checks. Never mount a Docker socket or give the server host administration rights.
 
 ## Reporting a vulnerability
 

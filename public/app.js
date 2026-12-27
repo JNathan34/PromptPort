@@ -1,6 +1,7 @@
 import { icons } from './icons.js';
 import { activityPanel } from './activity.js';
 import { exampleRequest } from './examples.js';
+import { updatePanel } from './updates.js';
 
 icons(document.querySelector('#rail'));
 const root = document.querySelector('#app');
@@ -176,6 +177,7 @@ async function draw() {
   icons(root);
   output('installation', state.localSetup ? 'Local gateway' : 'Remote gateway');
   output('version', 'PromptPort v' + state.version);
+  updatePanel(api, signal, state.version);
   const showActivity = activityPanel(root);
   const current = state.profiles.find((p) => p.id === selectedProfile) || state.profiles[0];
   rememberProfile(current.id);

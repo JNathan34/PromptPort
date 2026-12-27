@@ -23,8 +23,7 @@ export async function gateway(t, settings = {}) {
       ...settings,
     },
   });
-  let cookie = '',
-    origin;
+  let origin;
   const close = async () => {
     if (p.exitCode === null && p.signalCode === null) {
       const exited = once(p, 'exit');
@@ -48,6 +47,11 @@ export async function gateway(t, settings = {}) {
     if (!t) await close();
     throw e;
   }
+  return { ...client(origin), close, tmp };
+}
+
+export function client(origin) {
+  let cookie = '';
   function call(path, method = 'GET', data, token, signal, profile = 'main') {
     return fetch(origin + path, {
       method,
@@ -82,5 +86,5 @@ export async function gateway(t, settings = {}) {
     }
     throw Error('Queue did not reach expected state');
   }
-  return { origin, close, call, json, setup, key, waitForQueue, tmp };
+  return { origin, call, json, setup, key, waitForQueue };
 }

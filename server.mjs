@@ -8,6 +8,7 @@ import QR from 'qrcode';
 import { isIP } from 'node:net';
 import { profiles, autoModel, maxProfiles } from './profiles.mjs';
 import { createQueue, fail } from './queue.mjs';
+import { updateClient } from './update-client.mjs';
 import { parseRequest } from './request.mjs';
 import { createReply } from './reply.mjs';
 import pkg from './package.json' with { type: 'json' };
@@ -230,7 +231,7 @@ function step(secret, name, value) {
   return hit === null ? null : Math.floor(now / 30000) + hit;
 }
 const assets = new Map([
-  ...['icons', 'activity', 'examples'].map((name) => [
+  ...['icons', 'activity', 'examples', 'updates'].map((name) => [
     '/' + name + '.js',
     [name + '.js', 'application/javascript'],
   ]),
@@ -241,6 +242,7 @@ const assets = new Map([
   ['/icon.svg', ['icon.svg', 'image/svg+xml']],
 ]);
 const queue = createQueue();
+const updates = updateClient(shutdown);
 async function changeConnection(account, action) {
   if (account.changing || queue.uses(account.id))
     throw fail(409, 'Wait for current requests to finish before changing accounts.');
@@ -317,7 +319,10 @@ function listener(isLAN) {
     req.ppOrigin = isLAN ? localOrigin(req) : publicOrigin;
     req.ppCookie = isLAN ? localCookie : publicCookie;
     req.ppSecure = !isLAN;
-    if (req.method === 'GET' && req.url === '/healthz') return send(res, { ok: true });
+    if (req.method === 'GET' && req.url === '/healthz') {
+      res.setHeader('Cache-Control', 'no-store');
+      return send(res, { ok: true, version: pkg.version });
+    }
     if (!req.ppOrigin) {
       res.writeHead(403);
       return res.end('Use the configured dashboard address.');
@@ -332,13 +337,15 @@ function listener(isLAN) {
     if (req.ppSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const path = (req.url || '').split('?')[0],
       m = req.method;
+    let leave;
     try {
+      leave = updates.enter(path, m, assets.has(path));
       if (m === 'GET' && assets.has(path)) {
         const [file, mime] = assets.get(path);
         res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
         return res.end(readFileSync(new URL('./public/' + file, import.meta.url)));
       }
-      if (m === 'GET' && path === '/healthz') return send(res, { ok: true });
+      if (m === 'GET' && path === '/healthz') return send(res, { ok: true, version: pkg.version });
       if (m === 'GET' && path === '/admin/state') {
         let logged = false;
         try {
@@ -412,6 +419,13 @@ function listener(isLAN) {
         if (m !== 'GET') {
           csrf(req);
           rate('admin:' + s.id, 30);
+        }
+        if (m === 'GET' && path === '/admin/updates') return send(res, updates.status());
+        if (m === 'POST' && (path === '/admin/updates/check' || path === '/admin/updates/install')) {
+          rate('updates', 12);
+          const action = path.endsWith('/check') ? 'check' : 'install';
+          const result = await updates.request(action, await body(req, 512));
+          return send(res, result, result.phase === 'idle' ? 200 : 202);
         }
         if (m === 'POST' && path === '/admin/logout') {
           db.prepare('DELETE FROM sessions WHERE digest=?').run(s.id);
@@ -749,6 +763,8 @@ function listener(isLAN) {
           e.status || 500
         );
       else if (!res.writableEnded) res.end();
+    } finally {
+      leave?.();
     }
   });
 }
@@ -757,21 +773,35 @@ const publicPort = Number(process.env.PORT || 8787),
   localPort = Number(process.env.PP_LOCAL_PORT || 8788);
 if (publicPort === localPort) throw Error('Use distinct public and local ports.');
 const servers = [listener(true), ...(publicOrigin ? [listener(false)] : [])];
+let listening = 0,
+  closing = false;
 for (const [i, server] of servers.entries()) {
   server.requestTimeout = 20000;
   server.headersTimeout = 10000;
   server.maxConnections = 80;
-  server.listen(i === 0 ? localPort : publicPort, bind, () =>
-    console.log(
-      i === 0
-        ? 'PromptPort local access ready on port ' + server.address().port + '.'
-        : 'PromptPort remote access ready.'
-    )
-  );
-}
-for (const event of ['SIGINT', 'SIGTERM'])
-  process.on(event, () => {
-    queue.close();
-    accounts.close();
-    for (const server of servers) server.close();
+  server.listen(i === 0 ? localPort : publicPort, bind, () => {
+    if (++listening !== servers.length) return;
+    if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw Error('Database check failed.');
+    for (const [file] of assets.values()) readFileSync(new URL('./public/' + file, import.meta.url));
+    updates.ready(
+      servers.map((s) => s.address()),
+      () => {
+        console.log('PromptPort local access ready on port ' + servers[0].address().port + '.');
+        if (publicOrigin) console.log('PromptPort remote access ready.');
+      }
+    );
   });
+}
+async function shutdown() {
+  if (closing) return;
+  closing = true;
+  queue.close();
+  accounts.close();
+  await Promise.all(servers.map((s) => new Promise((resolve) => s.close(resolve))));
+  db.close();
+  if (process.connected) {
+    process.disconnect();
+    process.exit(0);
+  }
+}
+for (const event of ['SIGINT', 'SIGTERM']) process.on(event, shutdown);

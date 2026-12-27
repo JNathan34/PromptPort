@@ -6,7 +6,7 @@
 
 **Connect Open WebUI or a compatible app to a signed-in Codex account on your own server.** PromptPort gives each app a separate key, queues requests and streams replies through Chat Completions or stateless Responses. The Codex sign-in stays on your server. Requests use the connected account’s supported Codex allowance with no API billing fallback.
 
-[Install](#quick-start) · [Screenshots](#screenshots) · [Client setup](docs/clients.md) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md)
+[Install](#quick-start) · [Updates](docs/install.md#update-or-recover) · [Screenshots](#screenshots) · [Client setup](docs/clients.md) · [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md)
 
 > [!NOTE]
 > Early preview for one administrator on a trusted home network. Start with one account or add separate profiles in Settings. A domain, Cloudflare account and API credits are **not required for local setup**.
@@ -37,6 +37,12 @@ You need a server with Docker Compose and a ChatGPT account that can sign in to 
 4. **Connect a client.** Create an app key under **API keys**. In Open WebUI, add an OpenAI connection using the base URL from **Connect** and your PromptPort key. Pick a listed model or use `promptport-codex` to follow the gateway default.
 
 See the [full installation guide](docs/install.md) for a local checkout, client networking, troubleshooting, safe updates and optional remote access. For remote use, configure your **own** HTTPS hostname and forwarding, or use a private VPN.
+
+## Update your server
+
+Open **Settings → Server updates**. When a new signed release is available, choose **Update to v…**. PromptPort finishes existing requests, backs up the database, restarts and reconnects your dashboard. It restores the previous version if the new one fails its startup checks. Only an administrator can start an installation.
+
+**Already running a version before 0.3.0?** Back up the private data volume and [rebuild the stack once](docs/install.md#update-or-recover) to install the updater. Future app updates use the button. A release that needs a different base image or runtime will tell you to rebuild.
 
 ## What’s included
 

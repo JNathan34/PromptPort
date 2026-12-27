@@ -11,4 +11,4 @@ COPY public ./public
 ENV NODE_ENV=production PP_DATA=/data PP_BIND=0.0.0.0 PORT=8787 SSL_CERT_FILE=/etc/ssl/certs/promptport-ca.pem
 USER node
 EXPOSE 8787 8788
-CMD ["node","server.mjs"]
+CMD ["node","launcher.mjs"]

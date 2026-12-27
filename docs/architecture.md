@@ -19,3 +19,11 @@ flowchart LR
 - **The account determines access.** Codex returns a model catalogue and supported effort levels. A catalogue entry does not guarantee account entitlement. A successful test is better evidence for the selected model.
 - **Usage has two sources.** Codex allowance is reported by the provider when available. Local per-key totals store reported token counts and separately labelled estimates. See [Usage](usage.md).
 - **Local setup and remote sign-in are separate.** The LAN listener can create the first admin. The remote listener cannot. If you expose the service, route HTTPS to the configured remote listener only. See [Install](install.md).
+
+## Server updates
+
+`launcher.mjs` supervises one HTTP process and holds an exclusive lock for the volume. The authenticated dashboard can ask it to check or install a version. The launcher accepts no user-provided download URLs, paths or shell commands. It fetches the latest stable GitHub release asset, verifies its Ed25519 signature against the bundled public key before decompression, and checks the release version and runtime compatibility.
+
+The signed package contains application sources and dashboard files. The launcher revalidates the saved package and unpacks it into a new private temporary directory on every start. It reuses the read-only production dependencies. It never runs a package manager during an update. The image supplies the launcher, verifier, Node and Codex.
+
+Before switching, the old server drains existing work and closes SQLite. The launcher publishes a checked SQLite snapshot and records a pending trial in `/data/.updates`. The trial serves only health probes until database checks, static file checks and two rounds of probes on every configured listener pass. Only then does the launcher commit the new active version and open the server to clients. An interrupted trial restores its snapshot before a normal start. [Recovery and backup instructions](install.md#recovery) cover manual intervention.

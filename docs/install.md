@@ -53,13 +53,35 @@ The server returns HTTP 429 with `Retry-After` when the queue is full or the wai
 
 ## Update or recover
 
-Before upgrading from 0.1.x, back up the entire private volume. After upgrading, check **API keys → Edit**. Existing keys keep exactly their original endpoint permissions. To use Responses, grant Responses write access. Choose **All** only if the app should have every supported endpoint.
+### Update from the dashboard
 
-**For a rollback, restore the matching pre-upgrade volume.** Older builds do not understand profile bindings or the new permissions. Secondary profiles issue keys in a distinct format that 0.1.8 rejects.
+1. Sign in as the administrator and open **Settings → Server updates**. A dot beside Settings indicates that a newer release is available. Choose **Check for updates** to refresh immediately.
+2. Read the summary and select **Update to v…**. You can close the browser after the server accepts the request. The installation runs on the server. An ordinary check never installs anything.
+3. PromptPort finishes existing and queued requests. During this time new requests receive HTTP 503 with a retry delay. If requests are still running after four minutes, the update is cancelled and the current version keeps serving them.
+4. PromptPort saves a private SQLite snapshot, restarts, checks the database, dashboard files and HTTP listeners, then reconnects the dashboard. **Running v…** and `/healthz` show the active app version. The image tag continues to identify the installed base runtime.
 
-In a Docker dashboard, pull the updated Git ref and redeploy with image rebuilding enabled. In a local checkout, pull the new source and run `docker compose up -d --build`. Keep the named `promptport-data` volume. It contains your admin database, key hashes, usage totals and Codex login, and must be backed up and stored privately. Do not use volume-removing commands during a routine update. Before a rollback across a database migration, keep an off-server copy of the volume; newer tables may not be understood by older builds.
+The default `PP_UPDATES=auto` checks GitHub when a signed-in dashboard opens and at six-hour intervals while it stays open. Checks are shared by all profiles in the running server. Set `PP_UPDATES=manual` for button-only checks, or `PP_UPDATES=off` to disable checks and installs. Apply environment changes by recreating the container. An installed release continues to run in all three modes, including without Internet access. A source installation uses `npm start` to enable the launcher.
+
+### First upgrade or a new runtime
+
+Versions before 0.3.0 need a one-time rebuild. A release that changes the launcher protocol, production dependencies, Node or Codex runtime can also require a rebuild. In either case keep the **same Compose project and named volume**.
+
+1. Back up the entire private `promptport-data` volume, including hidden files. Stop the service for a consistent full-volume copy. Protect this backup like a password.
+2. In Portainer, pull the latest Git reference and redeploy the existing stack with rebuilding enabled. For a local checkout, pull the new source and run `docker compose up -d --build`. Avoid volume-removing commands.
+3. Check the running version and the signed-in profile. After upgrading from 0.1.x, check **API keys → Edit**. Existing keys keep their previous permissions. To use Responses, grant Responses write access. Choose **All** only if the app should have every supported endpoint.
+
+### Recovery
+
+If the trial fails, PromptPort restores the previous server and database before reopening traffic. If power is lost during the trial, the next launch repeats recovery. Check **Settings → Server updates** for the result. The local snapshot covers the gateway database only. Keep separate full-volume backups for Codex sign-ins, hardware failure and manual rollback.
+
+For a manual rollback across a migration, restore the matching image **and** pre-upgrade volume while stopped. Older builds do not understand profile bindings or the new permissions. Secondary profiles issue keys in a distinct format that 0.1.8 rejects. Restoring an old backup also restores its sessions and key permissions. Review and revoke any credentials that should no longer work.
+
+If a saved release fails verification during startup, keep the volume intact and rebuild from the same or a newer trusted release. The launcher prefers the bundled version when it is at least as new as the installed app. Never run two gateways against the same data volume.
 
 ## Troubleshooting
+
+- **No update button:** check the installed version, the `PP_UPDATES` setting and whether the release needs a new runtime. The install button appears only for a newer compatible signed release.
+- **Release check failed:** allow outbound HTTPS to GitHub and its release asset hosts. Check the server clock and CA certificates. If verification fails, leave the current version in place. Never disable TLS or signature checks.
 
 - **The public page says Set up locally:** open the server’s private IP/port from the same network. Do not route the public tunnel to the LAN listener.
 - **No OpenAI sign-in code:** check that the current image is deployed and the container can make outbound HTTPS connections to OpenAI. Don’t disable TLS verification. On the official OpenAI page, follow any device-code authorisation prompt.
