@@ -4,10 +4,10 @@ RUN node -e 'const fs=require("node:fs"); fs.mkdirSync("/etc/ssl/certs",{recursi
 ARG CODEX_VERSION=0.180.0
 RUN npm install --global --no-audit --no-fund "@openai/codex@${CODEX_VERSION}" && codex --version
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && mkdir /data && chown node:node /data
-COPY *.mjs ./
-COPY public ./public
+COPY --chown=node:node *.mjs ./
+COPY --chown=node:node public ./public
 ENV NODE_ENV=production PP_DATA=/data PP_BIND=0.0.0.0 PORT=8787 SSL_CERT_FILE=/etc/ssl/certs/promptport-ca.pem
 USER node
 EXPOSE 8787 8788

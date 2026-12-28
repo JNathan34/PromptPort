@@ -76,11 +76,15 @@ try {
   const credentials = async () => {
     await page.fill('#name', 'fixture');
     await page.fill('#password', 'demo-only-pass');
-    await click('#account button');
+    await click('#account button[type="submit"]');
     await visible('#test');
   };
   await page.goto(g.origin);
   await visible('#account');
+  await click('#reveal-password');
+  assert.equal(await page.locator('#password').getAttribute('type'), 'text');
+  await click('#reveal-password');
+  assert.equal(await page.locator('#password').getAttribute('type'), 'password');
   await scan('setup');
   await fit();
   await credentials();
@@ -131,6 +135,15 @@ try {
     await page.goto(seeded.origin);
     await credentials();
     await visible('.chart-control');
+    await click('#toggle-rail');
+    assert.equal(await page.locator('#toggle-rail').getAttribute('aria-expanded'), 'false');
+    await fit();
+    await scan('compact sidebar');
+    await click('#toggle-rail');
+    await click('#quick-theme');
+    assert.equal(await page.getAttribute('html', 'data-colour'), 'dark');
+    await click('#quick-theme');
+    assert.equal(await page.getAttribute('html', 'data-colour'), 'light');
     for (const width of [1440, 1024, 961, 820, 776, 768, 560, 390, 375, 320]) {
       await page.setViewportSize({ width, height: 800 });
       for (const name of ['overview', 'access', 'integration', 'security']) {
@@ -146,6 +159,13 @@ try {
     await tab('overview');
     await page.selectOption('#period', '30');
     await click('#tokens-chart');
+    await visible('.trend');
+    await page.selectOption('#period', '7');
+    const dayBefore = await text('.selection');
+    await page.press('.chart-control', 'ArrowLeft');
+    assert.notEqual(dayBefore, await text('.selection'));
+    await page.selectOption('#period', '30');
+    await click('#chart-type');
     assert.equal(await page.locator('.bar-slot').count(), 30);
     const before = await text('.selection');
     await page.press('.chart-control', 'ArrowLeft');

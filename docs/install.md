@@ -31,6 +31,12 @@ No domain is needed on your LAN. For a public hostname, use your own domain or H
 | `PP_REMOTE_BIND_IP` | `127.0.0.1` | Host interface the reverse proxy can reach |
 | `PP_REMOTE_HOST_PORT` | `18787` | Port for the remote listener on the host |
 
+## Dashboard preferences
+
+Use the sun or moon button to switch themes. Choose **Settings → Appearance → System** to follow the device again. On desktop, use the sidebar button beside the PromptPort logo to switch between labels and icons. On phones, Overview, API keys, Connect and Settings are at the bottom of the screen. Preferences are saved in the browser.
+
+![Dashboard settings and release checks](images/settings.webp)
+
 ## Optional account profiles
 
 **Main** uses your original Codex home, keys, model settings and activity. For another sign-in, open **Settings → Account profiles**, enter a name and choose **Add profile**. Connect that account in Overview, then create its app keys. The selector appears above the dashboard when multiple profiles exist. Renaming a profile keeps its bindings. The selected profile affects dashboard views and newly created keys only.

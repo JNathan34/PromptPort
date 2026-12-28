@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1
+
+- Introduce a new PromptPort mark and monochrome light and dark themes across sign-in, Overview, API keys, Connect and Settings.
+- Switch themes from any dashboard page. Collapse the desktop sidebar or use bottom navigation on phones.
+- Explore the last 30 days in a line chart or switch to bars. Keep the same keyboard, pointer and touch controls in either view.
+- Reveal or hide the password while signing in. Put setup actions first when the account or its first key still needs configuring.
+- Make Docker builds from private checkouts readable by the container user. Existing 0.3.0 installations can install the dashboard from **Settings → Server updates**.
+
 ## 0.3.0
 - Check for signed stable releases in **Settings → Server updates**. Select **Update to v…** to install a compatible release on the server.
 - Finish existing requests, snapshot SQLite, check every listener and reconnect the dashboard. Restore the previous application and database automatically if the trial fails or is interrupted.

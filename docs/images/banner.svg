@@ -1,25 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="266" viewBox="0 0 1180 266" role="img" aria-labelledby="t d">
-  <title id="t">PromptPort</title>
-  <desc id="d">Self-hosted Codex gateway. Your server, your app keys.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="236" viewBox="0 0 1200 236" role="img" aria-labelledby="title description">
+  <title id="title">PromptPort</title>
+  <desc id="description">Self-hosted Codex gateway</desc>
   <defs>
-    <linearGradient id="bg" x2="1" y2="0"><stop stop-color="#101619"/><stop offset="1" stop-color="#19332f"/></linearGradient>
-    <pattern id="grid" width="38" height="38" patternUnits="userSpaceOnUse"><path d="M38 0H0V38" stroke="#80bdad" stroke-opacity=".11" fill="none"/></pattern>
-    <clipPath id="bounds"><rect width="1180" height="266" rx="22"/></clipPath>
+    <clipPath id="frame"><rect width="1200" height="236" rx="24"/></clipPath>
+    <linearGradient id="ink"><stop stop-color="#222"/><stop offset=".5" stop-color="#999"/><stop offset="1" stop-color="#555"/></linearGradient>
   </defs>
-  <g clip-path="url(#bounds)">
-    <rect width="1180" height="266" fill="url(#bg)"/>
-    <rect x="721" width="459" height="266" fill="url(#grid)"/>
-    <g transform="translate(650 42)" fill="none" stroke="#a2ebce" stroke-width="2.5">
-      <path d="M0 142h121l26-26h41M344 68h33l27-27h101" opacity=".75"/>
-      <path d="M25 171h96l24-24h38M346 99h63l26-26h70" opacity=".24"/>
-      <circle cx="25" cy="142" r="4" fill="#a2ebce"/><circle cx="476" cy="41" r="4" fill="#a2ebce"/>
-      <rect x="190" y="2" width="154" height="178" rx="29" stroke="#7bb9a5"/>
-      <path d="M220 126v-11a47 47 0 0 1 94 0v11m-68 0v-12a21 21 0 0 1 42 0v12m-68 14h94" stroke-width="4.5" stroke-linecap="round"/>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="236" fill="#141414"/>
+    <g fill="none" stroke="url(#ink)" stroke-width="1.2">
+      <path d="M540 265C740 244 725 12 880 61S1070 239 1240 -95"/>
+      <path d="M540 272C740 240 725 19 880 67S1070 231 1240 -89"/>
+      <path d="M540 279C740 236 725 26 880 73S1070 223 1240 -83"/>
+      <path d="M540 286C740 232 725 33 880 79S1070 215 1240 -77"/>
+      <path d="M540 293C740 228 725 40 880 85S1070 207 1240 -71"/>
+      <path d="M540 300C740 224 725 47 880 91S1070 199 1240 -65"/>
+      <path d="M540 307C740 220 725 54 880 97S1070 191 1240 -59"/>
+      <path d="M540 314C740 216 725 61 880 103S1070 183 1240 -53"/>
+      <path d="M540 321C740 212 725 68 880 109S1070 175 1240 -47"/>
+      <path d="M540 328C740 208 725 75 880 115S1070 167 1240 -41"/>
+      <path d="M540 335C740 204 725 82 880 121S1070 159 1240 -35"/>
+      <path d="M540 342C740 200 725 89 880 127S1070 151 1240 -29"/>
+      <path d="M540 349C740 196 725 96 880 133S1070 143 1240 -23"/>
+      <path d="M540 356C740 192 725 103 880 139S1070 135 1240 -17"/>
+      <path d="M540 363C740 188 725 110 880 145S1070 127 1240 -11"/>
+      <path d="M540 370C740 184 725 117 880 151S1070 119 1240 -5"/>
+      <path d="M540 377C740 180 725 124 880 157S1070 111 1240 1"/>
+      <path d="M540 384C740 176 725 131 880 163S1070 103 1240 7"/>
+      <path d="M540 391C740 172 725 138 880 169S1070 95 1240 13"/>
+      <path d="M540 398C740 168 725 145 880 175S1070 87 1240 19"/>
+      <path d="M540 405C740 164 725 152 880 181S1070 79 1240 25"/>
+      <path d="M540 412C740 160 725 159 880 187S1070 71 1240 31"/>
+      <path d="M540 419C740 156 725 166 880 193S1070 63 1240 37"/>
+      <path d="M540 426C740 152 725 173 880 199S1070 55 1240 43"/>
+      <path d="M540 433C740 148 725 180 880 205S1070 47 1240 49"/>
+      <path d="M540 440C740 144 725 187 880 211S1070 39 1240 55"/>
+      <path d="M540 447C740 140 725 194 880 217S1070 31 1240 61"/>
+      <path d="M540 454C740 136 725 201 880 223S1070 23 1240 67"/>
+      <path d="M540 461C740 132 725 208 880 229S1070 15 1240 73"/>
+      <path d="M540 468C740 128 725 215 880 235S1070 7 1240 79"/>
+      <path d="M540 475C740 124 725 222 880 241S1070 -1 1240 85"/>
+      <path d="M540 482C740 120 725 229 880 247S1070 -9 1240 91"/>
+      <path d="M540 489C740 116 725 236 880 253S1070 -17 1240 97"/>
+      <path d="M540 496C740 112 725 243 880 259S1070 -25 1240 103"/>
     </g>
-    <g font-family="system-ui, sans-serif">
-      <text x="59" y="68" fill="#a2ebce" font-size="16" font-weight="650" letter-spacing="3">SELF-HOSTED CODEX GATEWAY</text>
-      <text x="55" y="149" fill="#fff" font-size="76" font-weight="700" letter-spacing="-3">PromptPort</text>
-      <text x="60" y="200" fill="#c5d6d0" font-size="25">Your server, your app keys.</text>
+    <path fill="#fff" transform="translate(62 62) scale(2.8)" d="M2 38V16A14 14 0 0 1 16 2h7a15 15 0 0 1 0 30h-3v-6h3a9 9 0 1 0 0-18h-7a8 8 0 0 0-8 8v16Z M11 38V17a6 6 0 0 1 6-6h6a6 6 0 1 1 0 12h-6v9Z"/>
+    <g font-family="Inter,Segoe UI,Arial,sans-serif">
+      <text x="206" y="124" fill="#fff" font-size="76" font-weight="650" letter-spacing="-3.8">PromptPort</text>
+      <text x="210" y="166" fill="#c9c9c9" font-size="26" letter-spacing="-.5">Self-hosted Codex gateway</text>
     </g>
   </g>
 </svg>

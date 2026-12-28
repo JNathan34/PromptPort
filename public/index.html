@@ -12,22 +12,41 @@
   </head>
   <body>
     <aside class="rail" id="rail" hidden>
-      <a class="brand" href="#overview"
-        ><img src="/icon.svg" width="34" height="34" alt="" /><strong>PromptPort</strong></a
-      >
-      <nav aria-label="Dashboard">
-        <a href="#overview"><i data-icon="overview"></i>Overview</a>
-        <a href="#access"><i data-icon="key"></i>API keys</a>
-        <a href="#integration"><i data-icon="connect"></i>Connect</a>
+      <div class="rail-head">
+        <a class="brand" href="#overview" aria-label="PromptPort home"
+          ><span class="mark"></span><strong>PromptPort</strong></a
+        >
+        <button
+          id="toggle-rail"
+          class="quiet icon-btn"
+          aria-label="Collapse sidebar"
+          aria-expanded="true"
+          aria-controls="navigation"
+        >
+          <i data-icon="sidebar"></i>
+        </button>
+      </div>
+      <nav id="navigation" aria-label="Dashboard">
+        <a href="#overview" aria-label="Overview"><i data-icon="overview"></i><span>Overview</span></a>
+        <a href="#access" aria-label="API keys"><i data-icon="key"></i><span>API keys</span></a>
+        <a href="#integration" aria-label="Connect"><i data-icon="connect"></i><span>Connect</span></a>
         <a href="#security"
-          ><i data-icon="settings"></i>Settings<span id="update-dot" hidden>Update available</span></a
+          ><i data-icon="settings"></i><span>Settings</span
+          ><span id="update-dot" hidden>Update available</span></a
         >
       </nav>
-      <div class="installation">
+      <div class="rail-actions">
+        <button id="quick-theme" class="quiet">
+          <i data-icon="moon"></i><i data-icon="sun"></i><span>Dark mode</span>
+        </button>
+        <button id="logout" class="quiet" aria-label="Sign out">
+          <i data-icon="logout"></i><span>Sign out</span>
+        </button>
+      </div>
+      <a class="installation" href="#security" title="Server settings">
         <i data-icon="server"></i>
         <div><strong id="installation"></strong><small id="version"></small></div>
-      </div>
-      <button id="logout" class="quiet"><i data-icon="logout"></i>Sign out</button>
+      </a>
     </aside>
     <main id="app" tabindex="-1">Loading…</main>
     <template id="dashboard">
@@ -44,42 +63,12 @@
               <a class="queue-info" href="#security" title="See request limits in Settings"
                 ><i data-icon="activity"></i><span id="queue">Checking queue…</span></a
               >
-              <button id="refreshUsage" class="sub compact-btn"><i data-icon="refresh"></i>Refresh</button>
+              <button id="refreshUsage" aria-label="Refresh" class="sub compact-btn">
+                <i data-icon="refresh"></i><span>Refresh</span>
+              </button>
             </div>
           </header>
-          <div class="overview-grid">
-            <section class="panel" id="account-link">
-              <div class="card-row">
-                <h2><i data-icon="account"></i>ChatGPT</h2>
-                <span id="status" class="tag">Checking…</span>
-              </div>
-              <p id="provider-help">Connect the account whose Codex allowance you want to use.</p>
-              <div class="default-model" id="profile" hidden>
-                <a id="profile-link" href="#integration"
-                  ><span id="profile-name"></span><i data-icon="arrow"></i
-                ></a>
-              </div>
-              <div class="buttonrow">
-                <button id="connect" hidden>Connect ChatGPT<i data-icon="arrow"></i></button>
-                <button id="test" hidden><i data-icon="send"></i>Send test prompt</button>
-                <button id="disconnect" class="quiet" hidden>Disconnect</button>
-              </div>
-              <p class="micro" hidden id="test-help">A test uses a small amount of your Codex allowance.</p>
-              <div id="device" role="status"></div>
-            </section>
-            <section class="panel" id="usage">
-              <h2><i data-icon="meter"></i>Codex allowance</h2>
-              <div id="usage-body"><p>Checking usage…</p></div>
-            </section>
-          </div>
-          <section id="next-step" class="panel card-row" hidden>
-            <div>
-              <h2>Connect your first app</h2>
-              <p>Create a key, then use it with the base URL under Connect.</p>
-            </div>
-            <a href="#access" class="btn sub">Go to API keys<i data-icon="arrow"></i></a>
-          </section>
-          <dl class="stats panel">
+          <dl class="stats" id="totals">
             <div>
               <dt><i data-icon="key"></i>Active keys</dt>
               <dd id="activeKeys">–</dd>
@@ -99,20 +88,55 @@
           </dl>
           <section id="activity-panel" class="panel">
             <div class="card-row">
-              <h2><i data-icon="activity"></i>Gateway activity</h2>
+              <h2>Activity</h2>
               <div class="toolbar">
                 <div class="segments" role="group" aria-label="Chart metric">
                   <button aria-pressed="true" id="requests-chart">Requests</button
                   ><button aria-pressed="false" id="tokens-chart">Tokens</button>
                 </div>
+                <button class="sub icon-btn" id="chart-type" aria-label="Show bars" title="Show bars">
+                  <i data-icon="bars"></i><i data-icon="trend"></i>
+                </button>
                 <select id="period" aria-label="Chart period">
                   <option value="7">7 days</option>
-                  <option value="30">30 days</option>
+                  <option value="30" selected>30 days</option>
                 </select>
               </div>
             </div>
             <div id="activity"><p>Loading activity…</p></div>
-            <p class="micro">Days start at midnight UTC. A ~ marks totals that include estimates.</p>
+            <p class="micro">Daily totals in UTC. A ~ indicates an estimate.</p>
+          </section>
+          <div class="overview-grid" id="connection-cards">
+            <section class="panel" id="account-link">
+              <div class="card-row">
+                <h2><i data-icon="account"></i>ChatGPT</h2>
+                <span id="status" class="tag">Checking…</span>
+              </div>
+              <p id="provider-help">Connect the account whose Codex allowance you want to use.</p>
+              <div class="default-model" id="profile" hidden>
+                <a id="profile-link" href="#integration"
+                  ><span id="profile-name"></span><i data-icon="arrow"></i
+                ></a>
+              </div>
+              <div class="buttonrow">
+                <button id="connect" hidden>Connect ChatGPT<i data-icon="arrow"></i></button>
+                <button id="test" hidden><i data-icon="send"></i>Send test prompt</button>
+                <button id="disconnect" class="quiet" hidden>Disconnect</button>
+              </div>
+              <p class="micro" hidden id="test-help">Tests use your Codex allowance.</p>
+              <div id="device" role="status"></div>
+            </section>
+            <section class="panel" id="usage">
+              <h2><i data-icon="meter"></i>Codex allowance</h2>
+              <div id="usage-body"><p>Checking usage…</p></div>
+            </section>
+          </div>
+          <section id="next-step" class="panel card-row" hidden>
+            <div>
+              <h2>Connect your first app</h2>
+              <p>Create a key, then use it with the base URL under Connect.</p>
+            </div>
+            <a href="#access" class="btn sub">Go to API keys<i data-icon="arrow"></i></a>
           </section>
         </div>
         <div id="access" class="view">
@@ -130,6 +154,7 @@
                 ><input
                   type="search"
                   id="key-search"
+                  autocomplete="off"
                   aria-label="Search keys by name"
                   placeholder="Search keys"
               /></label>
@@ -230,7 +255,7 @@
         <div id="integration" class="view">
           <header>
             <h1>Connect an app</h1>
-            <p>Use a client that accepts a custom OpenAI-compatible base URL.</p>
+            <p>Set up a client with your server address and an API key.</p>
           </header>
           <div class="overview-grid">
             <section class="panel">
@@ -341,7 +366,7 @@
         <div id="security" class="view">
           <header>
             <h1>Settings</h1>
-            <p>Manage server updates, sign-in and dashboard preferences.</p>
+            <p>Manage your server, account and preferences.</p>
           </header>
           <section class="panel" id="updates" aria-labelledby="updates-title">
             <div class="card-row">

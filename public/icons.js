@@ -1,6 +1,17 @@
 const paths = {
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
+  concealed:
+    'M3 3l18 18M9 5.5Q10 5 12 5c6.4 0 10 7 10 7s-1 2-3 3.8M6 7Q3 9 2 12s3.6 7 10 7q3 0 5-1.5M10 10a3 3 0 0 0 4 4',
+
+  sun: 'M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M19 5l-1.4 1.4M6.4 17.6 5 19',
+  moon: 'M21 13.4A9.3 9.3 0 0 1 10.6 3 9.2 9.2 0 1 0 21 13.4Z',
+  sidebar: 'M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM9 4v16',
+  bars: 'M5 19v-7M12 19V4M19 19V8',
+  trend: 'M3 17l6-8 5 5 7-10',
+
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
-  overview: 'M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z',
+  overview:
+    'M5 3h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V5q0-2 2-2zM16 3h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2V5q0-2 2-2ZM5 14h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2v-3q0-2 2-2zm11 0h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2v-3q0-2 2-2Z',
   key: 'M14 14a6 6 0 1 0-4-4l-7 7v4h4v-3h3v-2zM16 8h.1',
   connect: 'M10 13a5 5 0 0 0 7 .5l3-3a5 5 0 0 0-7-7L11 5.5M14 11a5 5 0 0 0-7-.5l-3 3a5 5 0 0 0 7 7l2-2',
   settings:
@@ -26,6 +37,6 @@ export function icons(container) {
   for (const slot of container.querySelectorAll('[data-icon]')) {
     const path = paths[slot.dataset.icon];
     slot.setAttribute('aria-hidden', 'true');
-    slot.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+    slot.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   }
 }

@@ -37,6 +37,43 @@ function setPage() {
 window.addEventListener('hashchange', setPage);
 setPage();
 const get = (id) => document.getElementById(id);
+const toggle = get('toggle-rail');
+function sidebar(compact) {
+  document.body.classList.toggle('compact-rail', compact);
+  toggle.setAttribute('aria-expanded', String(!compact));
+  toggle.title = compact ? 'Expand sidebar' : 'Collapse sidebar';
+  toggle.setAttribute('aria-label', toggle.title);
+}
+try {
+  sidebar(localStorage.getItem('promptport.sidebar') === 'compact');
+} catch {}
+toggle.onclick = () => {
+  const compact = !document.body.classList.contains('compact-rail');
+  sidebar(compact);
+  try {
+    localStorage.setItem('promptport.sidebar', compact ? 'compact' : 'full');
+  } catch {}
+};
+const switchTheme = get('quick-theme');
+function themeAction() {
+  const dark = document.documentElement.dataset.colour === 'dark';
+  switchTheme.title = dark ? 'Light mode' : 'Dark mode';
+  switchTheme.setAttribute('aria-label', switchTheme.title);
+  switchTheme.querySelector('span').textContent = switchTheme.title;
+}
+new MutationObserver(themeAction).observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ['data-colour'],
+});
+themeAction();
+switchTheme.onclick = () => {
+  const theme = document.documentElement.dataset.colour === 'dark' ? 'light' : 'dark';
+  window.promptportTheme.set(theme);
+  get('theme-picker').value = theme;
+};
+for (const link of document.querySelectorAll('#navigation a, #logout')) {
+  link.title = link.getAttribute('aria-label') || 'Settings';
+}
 function el(tag, t) {
   const n = document.createElement(tag);
   if (t) n.textContent = t;
@@ -82,7 +119,7 @@ function submit(id, f) {
   get(id).addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.currentTarget,
-      b = form.querySelector('button');
+      b = form.querySelector('button:not([type="button"])');
     b.disabled = true;
     output('notice', '');
     try {
@@ -156,8 +193,7 @@ async function draw() {
   if (!state.logged) {
     rememberProfile('main');
     const setup = !state.configured;
-    const brand =
-      '<div class="brand"><img src="/icon.svg" width="26" height="26" alt=""><strong>PromptPort</strong></div>';
+    const brand = '<div class="brand"><span class="mark"></span><strong>PromptPort</strong></div>';
     if (setup && !state.localSetup) {
       root.innerHTML =
         '<section class="auth">' +
@@ -165,7 +201,34 @@ async function draw() {
         '<h1>Set up locally</h1><p>Open PromptPort at your server’s local IP and port to create your admin account. Then you can sign in here.</p></section>';
       return;
     }
-    root.innerHTML = `<section class="auth">${brand}<h1>${setup ? 'Create your admin account' : 'Sign in'}</h1><p>${setup ? 'This is the account you’ll use to manage PromptPort.' : 'Sign in to your PromptPort dashboard.'}</p><form id="account"><label for="name">Username</label><input id="name" name="name" required maxlength="32" autocomplete="username" autocapitalize="none"><label for="password">Password</label><input id="password" name="password" type="password" maxlength="128" required autocomplete="${setup ? 'new-password' : 'current-password'}" ${setup ? 'minlength="8"' : ''}>${setup ? '<p>Use at least 8 characters.</p>' : '<label for="code">Authenticator code (if enabled)</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">'}<button>${setup ? 'Create account' : 'Sign in'}</button></form><p id="notice" class="error" role="status"></p></section>`;
+    root.innerHTML = `<section class="auth">
+      ${brand}
+      <h1>${setup ? 'Create your admin account' : 'Sign in to PromptPort'}</h1>
+      <p>${setup ? 'Use this account to manage your server.' : 'Use your server administrator account.'}</p>
+      <form id="account">
+        <label for="name">Username</label>
+        <input id="name" name="name" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <label for="password">Password</label>
+        <div class="password-wrap">
+          <input id="password" name="password" type="password" maxlength="128" required
+            autocomplete="${setup ? 'new-password' : 'current-password'}" ${setup ? 'minlength="8"' : ''}>
+          <button type="button" id="reveal-password" class="quiet icon-btn" aria-label="Show password" aria-controls="password">
+            <i data-icon="eye"></i><i data-icon="concealed"></i>
+          </button>
+        </div>
+        ${setup ? '<p>Use at least 8 characters.</p>' : '<label for="code">Authenticator code <span class="optional">If enabled</span></label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">'}
+        <button type="submit">${setup ? 'Create account' : 'Sign in'}</button>
+      </form>
+      <p id="notice" class="error" role="status"></p>
+    </section>`;
+    icons(root);
+    const reveal = get('reveal-password');
+    reveal.onclick = () => {
+      const field = get('password');
+      const visible = field.type === 'password';
+      field.type = visible ? 'text' : 'password';
+      reveal.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    };
     setPage();
     submit('account', async (values) => {
       await api(setup ? 'setup' : 'login', 'POST', values);
@@ -176,7 +239,7 @@ async function draw() {
   root.replaceChildren(get('dashboard').content.cloneNode(true));
   icons(root);
   output('installation', state.localSetup ? 'Local gateway' : 'Remote gateway');
-  output('version', 'PromptPort v' + state.version);
+  output('version', 'Version ' + state.version);
   updatePanel(api, signal, state.version);
   const showActivity = activityPanel(root);
   const current = state.profiles.find((p) => p.id === selectedProfile) || state.profiles[0];
@@ -404,6 +467,13 @@ async function draw() {
     activeKeys;
   function onboarding() {
     get('next-step').hidden = !connected || activeKeys !== 0;
+    const overview = get('overview');
+    const first = !connected || !activeKeys;
+    const cards = get('connection-cards');
+    if (first !== (cards.previousElementSibling === overview.querySelector('header'))) {
+      if (first) get('totals').before(cards, get('next-step'));
+      else overview.append(cards, get('next-step'));
+    }
   }
   function profile(model, level) {
     const label = model === automatic ? 'Automatic' : model;
@@ -429,7 +499,7 @@ async function draw() {
     return connected;
   };
   function queueStatus(q) {
-    output('queue', q.active + ' running · ' + q.waiting + ' queued');
+    output('queue', q.active || q.waiting ? q.active + ' running · ' + q.waiting + ' queued' : 'Queue idle');
     output(
       'limits',
       q.concurrency +
@@ -488,7 +558,7 @@ async function draw() {
     for (const w of info.windows) {
       const block = el('div'),
         title = el('strong', windowName(w)),
-        amount = el('span', w.remaining + '% remaining'),
+        amount = el('span', w.remaining + '% left'),
         head = el('div');
       block.className = 'usage-window';
       head.className = 'row';

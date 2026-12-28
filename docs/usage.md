@@ -2,7 +2,11 @@
 
 **Codex allowance** on Overview shows the signed-in account’s remaining percentages and reset times when OpenAI reports them. It is not an API billing statement.
 
-**Gateway activity** shows completed app requests or tokens over the last 7 or 30 UTC days. Point to a bar, tap it, or focus the chart and use the arrow keys to inspect a date. The queue updates every five seconds while Overview is visible. Request totals update every 30 seconds. Refresh also checks the provider allowance.
+**Activity** shows completed app requests or tokens. It opens with a 30-day line chart. Use the chart icon to switch to bars or choose **7 days** for a shorter view. Hover, tap or use the arrow keys on the chart to inspect a specific day. The chart style is saved in the current browser. Dates are in UTC.
+
+![Request activity and Codex allowance in dark mode](images/overview.webp)
+
+The queue updates every five seconds while Overview is visible. Request totals update every 30 seconds. Refresh also checks the provider allowance.
 
 **Tokens by key** are local PromptPort measurements. Open **API keys → Usage** for input, output and total tokens over the last 7 or 30 UTC days. You can export the daily figures as CSV. Older requests from before token tracking have no token totals.
 

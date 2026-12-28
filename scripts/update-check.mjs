@@ -33,7 +33,7 @@ export async function checkUpdates(browser, output) {
     await page.goto(g.origin + '/#security');
     await page.fill('#name', 'fixture');
     await page.fill('#password', 'demo-only-pass');
-    await page.click('#account button');
+    await page.click('#account button[type="submit"]');
     await wait('#install-update', target);
     await wait('#update-detail', 'Signature verified');
     assert.ok(await page.isVisible('#update-dot'));

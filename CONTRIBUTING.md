@@ -28,7 +28,7 @@ npm run test:ui -- firefox
 npm run test:ui -- webkit
 ```
 
-The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data.
+The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data. Regenerate the README images with `node scripts/previews.mjs docs/images --webp`. The preview server uses a temporary signing identity and simulated Codex account.
 
 ## Publish a stable release
 
