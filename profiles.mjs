@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { runner } from './runner.mjs';
+import { apiProvider } from './api-provider.mjs';
 import { fail } from './queue.mjs';
 
-export const autoModel = 'promptport-codex';
-export const maxProfiles = 3;
+export const providers = {
+  codex: { label: 'ChatGPT', owner: 'openai', automatic: 'promptport-codex' },
+  gemini: { label: 'Gemini', owner: 'google', automatic: 'promptport-gemini' },
+  claude: { label: 'Claude', owner: 'anthropic', automatic: 'promptport-claude' },
+};
+export const maxProfiles = 5;
 
-export function profiles(db, data) {
+export function profiles(db, data, transport = fetch) {
   // Keep the original credentials in place. New profiles use generated IDs,
   // never user-entered names, as the directory component.
   db.exec(`
@@ -17,6 +22,13 @@ export function profiles(db, data) {
       SELECT 'main','Main',(SELECT value FROM settings WHERE key='default_model'),
         (SELECT value FROM settings WHERE key='default_effort');
   `);
+  if (
+    !db
+      .prepare('PRAGMA table_info(profiles)')
+      .all()
+      .some((c) => c.name === 'provider')
+  )
+    db.exec("ALTER TABLE profiles ADD COLUMN provider TEXT NOT NULL DEFAULT 'codex'");
   if (
     !db
       .prepare('PRAGMA table_info(keys)')
@@ -31,19 +43,23 @@ export function profiles(db, data) {
     );
     INSERT OR IGNORE INTO profile_counts SELECT 'main',day,completed FROM day_counts;
   `);
-  const list = () => db.prepare('SELECT id,name FROM profiles WHERE retired IS NULL ORDER BY rowid').all();
+  const list = () =>
+    db.prepare('SELECT id,name,provider FROM profiles WHERE retired IS NULL ORDER BY rowid').all();
   const live = new Map();
-  function register(id) {
+  function register(id, provider) {
+    if (!Object.hasOwn(providers, provider)) throw Error('Unsupported account provider.');
     const directory = id === 'main' ? data : join(data, 'profiles', id);
-    const run = runner(directory);
+    const run = provider === 'codex' ? runner(directory) : apiProvider(provider, directory, transport);
     const profile = {
       id,
+      provider,
+      ...providers[provider],
       run,
       changing: false,
       defaults() {
         const row = db.prepare('SELECT model,effort FROM profiles WHERE id=? AND retired IS NULL').get(id);
         if (!row) throw fail(404, 'This profile has been removed. Reload the dashboard.');
-        return { defaultModel: row.model || autoModel, defaultEffort: row.effort || null };
+        return { defaultModel: row.model || profile.automatic, defaultEffort: row.effort || null };
       },
       save(model, effort) {
         db.prepare('UPDATE profiles SET model=?,effort=? WHERE id=? AND retired IS NULL').run(
@@ -55,14 +71,19 @@ export function profiles(db, data) {
       async catalog(refresh = false) {
         try {
           return await run.models(refresh);
-        } catch {
-          return { connected: null, unavailable: true, models: [] };
+        } catch (e) {
+          return {
+            connected: null,
+            unavailable: true,
+            models: [],
+            ...(e.status ? { error: e.message, status: e.status, retryAfter: e.retryAfter } : {}),
+          };
         }
       },
     };
     live.set(id, profile);
   }
-  for (const { id } of list()) register(id);
+  for (const { id, provider } of list()) register(id, provider);
 
   function get(id) {
     if (!live.has(id)) throw fail(404, 'Unknown account profile. Reload the dashboard.');
@@ -75,13 +96,15 @@ export function profiles(db, data) {
       throw fail(409, 'Choose a different profile name.');
     return name;
   }
-  function create(value) {
+  function create(value, provider = 'codex') {
+    if (typeof provider !== 'string' || !Object.hasOwn(providers, provider))
+      throw fail(400, 'Choose a supported provider.');
     if (live.size >= maxProfiles) throw fail(409, 'Remove an unused profile before adding another.');
     const id = randomUUID(),
       name = nameFor(value);
-    register(id);
-    db.prepare('INSERT INTO profiles(id,name) VALUES(?,?)').run(id, name);
-    return { id, name };
+    db.prepare('INSERT INTO profiles(id,name,provider) VALUES(?,?,?)').run(id, name, provider);
+    register(id, provider);
+    return { id, name, provider };
   }
   function rename(id, value) {
     get(id);

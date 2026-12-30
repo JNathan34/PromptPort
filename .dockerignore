@@ -4,6 +4,8 @@ data/
 *.db*
 *.log
 *.dpapi
+*.key
+*.key.tmp
 promptport-update.json
 .github/
 .git/

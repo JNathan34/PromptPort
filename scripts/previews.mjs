@@ -62,6 +62,11 @@ try {
     await page.click('nav a[href="#' + view + '"]');
     await page.waitForSelector('#' + view);
     await capture(name);
+    if (name === 'overview') {
+      await page.click('#show-providers');
+      await capture('providers');
+      await page.click('#providers-close');
+    }
     if (name === 'api-keys') {
       await page.click('#open-key');
       await page.fill('#keyname', 'Writing assistant');

@@ -4,7 +4,7 @@ Bug reports and focused pull requests are welcome. Check [the changelog](CHANGEL
 
 ## Reproduce a bug
 
-Include the PromptPort version or commit, installation method, browser or API client, steps to reproduce, and the expected and actual result. Mention whether it happens on the LAN or through a reverse proxy. Use redacted screenshots and sample data. **Never include** an app key, device code, auth cookie, OpenAI credentials, personal prompts, or a copy of the data volume.
+Include the PromptPort version or commit, installation method, browser or API client, steps to reproduce, and the expected and actual result. Mention whether it happens on the LAN or through a reverse proxy. Use redacted screenshots and sample data. **Never include** an app key, device code, auth cookie, provider credentials, personal prompts, or a copy of the data volume.
 
 ## Test a change
 
@@ -15,7 +15,7 @@ npm ci
 npm test
 ```
 
-Tests use a mock Codex process and a temporary database. No ChatGPT sign-in is needed. For changes to client compatibility, cover both ordinary and streaming requests. Keep local environment files and databases out of commits.
+Tests use a temporary database, a mock Codex process and simulated Gemini and Claude HTTP responses. Use only dummy keys with the provider fixture. No real accounts or API credits are required. For changes to client compatibility, cover both ordinary and streaming requests. Keep local environment files and databases out of commits.
 
 ## Dashboard verification
 
@@ -28,7 +28,7 @@ npm run test:ui -- firefox
 npm run test:ui -- webkit
 ```
 
-The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data. Regenerate the README images with `node scripts/previews.mjs docs/images --webp`. The preview server uses a temporary signing identity and simulated Codex account.
+The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation, provider setup, billing confirmation, key isolation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data. Regenerate the README images with `node scripts/previews.mjs docs/images --webp`. The preview server uses a temporary signing identity and simulated Codex account.
 
 ## Publish a stable release
 

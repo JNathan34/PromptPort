@@ -5,6 +5,7 @@ import { gateway } from '../fixtures/gateway.mjs';
 import { sampleActivity } from '../fixtures/activity.mjs';
 import { checkUpdates } from './update-check.mjs';
 import { checkBrowserApi } from './browser-api-check.mjs';
+import { checkProviders } from './provider-check.mjs';
 
 const browserName = process.argv[2] || 'chromium';
 const browser = await { chromium, firefox, webkit }[browserName].launch();
@@ -244,6 +245,7 @@ try {
   }
   assert.deepEqual(errors, []);
   await checkBrowserApi(browser);
+  await checkProviders(browser);
   await checkUpdates(browser);
   console.log(browserName + ' passed' + (browserName === 'chromium' ? ' with axe accessibility checks.' : '.'));
 } finally {

@@ -6,7 +6,23 @@ Create a key under **API keys**, then open **Connect**. Your client needs a cust
 | --- | --- |
 | Base URL | The address under **Connect**, including `/v1` |
 | API key | The PromptPort key for this app |
-| Model | A listed model ID or `promptport-codex` for the saved default |
+| Model | A listed model ID or the profile’s default alias below |
+
+## Choose a provider
+
+Open **Overview → Providers** to add a provider or switch profiles. Each app key belongs to the profile selected when you create it. Switching the dashboard never moves another app. Use a separate OpenAI-compatible connection and a new PromptPort app key for each provider.
+
+| Profile | Default alias | Setup |
+| --- | --- | --- |
+| ChatGPT | `promptport-codex` | Choose **Connect ChatGPT** and follow OpenAI’s device sign-in. Existing profiles continue to use Codex. |
+| Gemini | `promptport-gemini` | Choose **Gemini → Add**. Create or select a [Google AI Studio key](https://aistudio.google.com/apikey) for a **Free Tier** project. Keep [billing](https://aistudio.google.com/projects) off. |
+| Claude | `promptport-claude` | Choose **Claude → Add** only if you have API access. Check [Console credits and billing](https://platform.claude.com/spending/billing), then create a [Console API key](https://platform.claude.com/keys/api-keys). |
+
+Use the HTTPS or localhost dashboard to enter a provider key. **Check key and connect** verifies the model list without sending a chat. **Send test prompt** makes a real request. Once it works, open **API keys → Create key**. Paste only the new PromptPort key into the client. You can disconnect from Overview to remove the saved provider key from this installation. Revoke the upstream key at its issuer if needed.
+
+**Avoid unexpected costs.** [Gemini API billing](https://aistudio.google.com/docs/billing) is separate from the Gemini chat plan. For Claude, [eligible plans include API credits](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage), but free chat alone does not include them. Use an organization with only included credits, no auto-reload, no purchased balance and no invoicing. Skip Claude if unsure. PromptPort cannot verify billing settings or enforce a spending cap. If you enable paid usage at the provider later, existing keys may generate charges. Requests never fall back to a different provider.
+
+## Client address
 
 Use a base URL the client’s backend can reach. Localhost in a container points back to that container. A domain is optional on a LAN. For access away from home, see [remote access](install.md#optional-remote-access).
 
@@ -60,11 +76,11 @@ curl -N "$PROMPTPORT_BASE/responses" \
 
 Read typed server-sent events, including `response.output_text.delta` and a terminal `response.completed` or `response.failed`. For ordinary JSON, omit `stream` and read text from `output[0].content[0].text`. The OpenAI SDK provides an `output_text` helper.
 
-Supply a string or a list of message items in `input`. Replay prior output items with the next input for conversation history. Each call creates a fresh Codex thread. Storage, background jobs, conversation IDs, response retrieval and `previous_response_id` are unavailable.
+Supply a string or a list of message items in `input`. Replay prior output items with the next input for conversation history. Each call is independent. Storage, background jobs, conversation IDs, response retrieval and `previous_response_id` are unavailable.
 
 ## Models and thinking effort
 
-The dashboard lists text models reported by Codex. The catalogue is cached for up to two minutes. A listing does not guarantee plan access. **Test model** sends a short request using the selected settings and consumes allowance without billing an app key.
+The dashboard lists text models reported by the selected provider. The catalogue is cached for up to two minutes. A listing does not guarantee plan access. **Test model** sends a short request using the selected settings and consumes allowance without adding to an app key’s totals.
 
 A client using `promptport-codex` follows the dashboard’s saved model and effort. To restore native selection, choose **Automatic** and **Model default**, then save. A named client model uses that model’s own default effort. Override the effort with `reasoning_effort` in Chat Completions or `reasoning.effort` in Responses. Use a level listed for the chosen model.
 
@@ -74,8 +90,8 @@ A client using `promptport-codex` follows the dashboard’s saved model and effo
 - Include up to four inline attachments in user messages. Only base64 data URLs are accepted. PromptPort does not download remote URLs, read local paths or resolve file IDs.
 - For images, select a model labelled **images**. Use PNG, JPEG or WebP. Chat Completions accepts `{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}}`. Responses accepts `{"type":"input_image","image_url":"data:image/png;base64,…"}`.
 - For documents, use UTF-8 plain text, Markdown, CSV or JSON. Chat Completions accepts `{"type":"file","file":{"filename":"notes.md","file_data":"data:text/markdown;base64,…"}}`. For Responses, use `{"type":"input_file","filename":"notes.md","file_data":"data:text/markdown;base64,…"}`. PDFs and office binaries are unsupported.
-- For object output, use `response_format.type = "json_schema"` with `response_format.json_schema.schema` in Chat Completions, or `text.format.type = "json_schema"` with `text.format.schema` in Responses. Use a Codex-compatible object schema. Validate the result in your app. Schemas and functions cannot be combined in one request.
-- Embeddings, audio, generated images, provider-hosted tools and multiple completions are outside this gateway. Generation controls such as sampling temperature and output token limits are not forwarded. Do not rely on them for quotas or formatting.
+- For object output, use `response_format.type = "json_schema"` with `response_format.json_schema.schema` in Chat Completions, or `text.format.type = "json_schema"` with `text.format.schema` in Responses. Choose an object schema supported by the selected provider. Validate the result in your app. Schemas and functions cannot be combined in one request.
+- Embeddings, audio, generated images, provider-hosted tools and multiple completions are outside this gateway. Sampling temperature is not forwarded. Gemini and Claude use `max_completion_tokens` or `max_tokens` for Chat Completions and `max_output_tokens` for Responses, defaulting to 8,192 and capped at 16,384. Codex does not take an output limit. A reply that reaches its limit has Chat Completions finish reason `length` or Responses status `incomplete`. These options cannot enforce a spending limit.
 
 ### Client functions
 
@@ -94,7 +110,7 @@ Send up to 32 distinct function tools. For Responses, a tool can look like this.
 }
 ```
 
-For Chat Completions, put the name, description and parameters inside `{"type":"function","function":{…}}`. Use automatic tool choice or `"none"`. Forced selection, strict argument validation and parallel calls are unsupported. The gateway returns at most one requested function per turn. When functions are enabled, streamed text is buffered until Codex chooses between text and a function.
+For Chat Completions, put the name, description and parameters inside `{"type":"function","function":{…}}`. Use automatic tool choice or `"none"`. Forced selection, strict argument validation and parallel calls are unsupported. The gateway returns at most one requested function per turn. When functions are enabled, streamed text is buffered until the provider chooses between text and a function. For Gemini, preserve the full function call including any `extra_content.google.thought_signature` when sending back results.
 
 1. Inspect the returned `function_call` item or assistant `tool_calls`. Treat names and arguments as untrusted. Check them against the expected schema and authorise the operation in your app.
 2. Execute allowed functions in your client. PromptPort never runs your functions.

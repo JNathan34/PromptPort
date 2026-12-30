@@ -17,7 +17,8 @@ function decode(url, mediaTypes) {
       'Use a base64 data URL for ' + mediaTypes.join(', ') + '. Remote URLs and file IDs are not supported.'
     );
   const encoded = url.slice(comma + 1);
-  if (!encoded || encoded.length % 4 || /[^A-Za-z0-9+/=]/.test(encoded)) invalid('Invalid base64 attachment.');
+  if (!encoded || encoded.length % 4 || /[^A-Za-z0-9+/=]/.test(encoded))
+    invalid('Invalid base64 attachment.');
   const bytes = Buffer.from(encoded, 'base64');
   if (bytes.toString('base64') !== encoded) invalid('Invalid base64 attachment.');
   return { type, bytes };
@@ -37,7 +38,12 @@ function imageInput(source) {
 }
 
 function documentText(source) {
-  const { bytes } = decode(source?.file_data, ['text/plain', 'text/markdown', 'text/csv', 'application/json']);
+  const { bytes } = decode(source?.file_data, [
+    'text/plain',
+    'text/markdown',
+    'text/csv',
+    'application/json',
+  ]);
   let text;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -73,10 +79,16 @@ function functionSpecs(b, responses) {
   });
 }
 
-function historyCall(callId, fn) {
+function historyCall(callId, fn, signature) {
   if (!validId(callId) || !validName(fn?.name) || typeof fn.arguments !== 'string')
     invalid('Invalid function call in history.');
-  return { type: 'function_call', call_id: callId, name: fn.name, arguments: fn.arguments };
+  const item = { type: 'function_call', call_id: callId, name: fn.name, arguments: fn.arguments };
+  if (signature != null) {
+    if (typeof signature !== 'string' || !/^[A-Za-z0-9+/_=-]+$/.test(signature))
+      invalid('Invalid function metadata.');
+    item.signature = signature;
+  }
+  return item;
 }
 function historyResult(id, output) {
   if (!validId(id) || typeof output !== 'string') invalid('Supply a call ID and text function output.');
@@ -85,7 +97,9 @@ function historyResult(id, output) {
 
 // Convert both wire formats to the same stateless conversation. Binary data goes
 // in dedicated Codex input items, never in the text prompt or token estimator.
-export function parseRequest(b, responses) {
+export function parseRequest(b, responses, provider = 'codex') {
+  const signature = (call) =>
+    provider === 'gemini' ? call?.extra_content?.google?.thought_signature : undefined;
   if (typeof b.model !== 'string' || !/^[A-Za-z0-9][\w.:-]{0,127}$/.test(b.model))
     invalid('Select a model from the PromptPort model list.');
   if (b.stream !== undefined && typeof b.stream !== 'boolean') invalid('stream must be a boolean.');
@@ -110,7 +124,8 @@ export function parseRequest(b, responses) {
     : typeof b.input === 'string'
       ? [{ role: 'user', content: b.input }]
       : b.input;
-  if (!Array.isArray(input) || !input.length || input.length > 100) invalid('Send between 1 and 100 messages.');
+  if (!Array.isArray(input) || !input.length || input.length > 100)
+    invalid('Send between 1 and 100 messages.');
   const messages = [],
     images = [];
   let attachments = 0;
@@ -121,7 +136,7 @@ export function parseRequest(b, responses) {
   for (const item of input) {
     if (!object(item)) invalid('Invalid message.');
     if (responses && item.type === 'function_call') {
-      messages.push(historyCall(item.call_id, item));
+      messages.push(historyCall(item.call_id, item, signature(item)));
       continue;
     }
     if (responses && item.type === 'function_call_output') {
@@ -148,7 +163,8 @@ export function parseRequest(b, responses) {
           if (typeof p.text !== 'string') invalid('Invalid message text.');
           return p.text;
         }
-        if (item.role !== 'user' || ++attachments > 4) invalid('Use up to four attachments in user messages.');
+        if (item.role !== 'user' || ++attachments > 4)
+          invalid('Use up to four attachments in user messages.');
         if (p.type === (responses ? 'input_image' : 'image_url')) {
           images.push(imageInput(responses ? { url: p.image_url, detail: p.detail } : p.image_url));
           return { type: 'image', index: images.length };
@@ -167,7 +183,8 @@ export function parseRequest(b, responses) {
     if (!responses && item.tool_calls != null) {
       if (item.role !== 'assistant' || !Array.isArray(item.tool_calls))
         invalid('Invalid function call history.');
-      for (const call of item.tool_calls) messages.push(historyCall(call?.id, call?.function));
+      for (const call of item.tool_calls)
+        messages.push(historyCall(call?.id, call?.function, signature(call)));
     }
   }
   if (JSON.stringify([messages, tools, outputSchema]).length > 80000)
@@ -177,6 +194,7 @@ export function parseRequest(b, responses) {
     images,
     tools,
     outputSchema,
+    outputLimit: responses ? b.max_output_tokens : (b.max_completion_tokens ?? b.max_tokens),
     model: b.model,
     effort: responses ? b.reasoning?.effort : b.reasoning_effort,
     stream: b.stream === true,

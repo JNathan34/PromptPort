@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="236" viewBox="0 0 1200 236" role="img" aria-labelledby="title description">
   <title id="title">PromptPort</title>
-  <desc id="description">Self-hosted Codex gateway</desc>
+  <desc id="description">Self-hosted AI gateway</desc>
   <defs>
     <clipPath id="frame"><rect width="1200" height="236" rx="24"/></clipPath>
     <linearGradient id="ink"><stop stop-color="#222"/><stop offset=".5" stop-color="#999"/><stop offset="1" stop-color="#555"/></linearGradient>
@@ -46,7 +46,7 @@
     <path fill="#fff" transform="translate(62 62) scale(2.8)" d="M2 38V16A14 14 0 0 1 16 2h7a15 15 0 0 1 0 30h-3v-6h3a9 9 0 1 0 0-18h-7a8 8 0 0 0-8 8v16Z M11 38V17a6 6 0 0 1 6-6h6a6 6 0 1 1 0 12h-6v9Z"/>
     <g font-family="Inter,Segoe UI,Arial,sans-serif">
       <text x="206" y="124" fill="#fff" font-size="76" font-weight="650" letter-spacing="-3.8">PromptPort</text>
-      <text x="210" y="166" fill="#c9c9c9" font-size="26" letter-spacing="-.5">Self-hosted Codex gateway</text>
+      <text x="210" y="166" fill="#c9c9c9" font-size="26" letter-spacing="-.5">Self-hosted AI gateway</text>
     </g>
   </g>
 </svg>

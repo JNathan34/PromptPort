@@ -7,9 +7,10 @@ PromptPort is an early single-admin preview. Keep it on a trusted private networ
 - **Use a unique admin password and consider authenticator verification.** Keep recovery material private; there is no self-service authenticator reset in this preview.
 - **Issue a different key for each client.** Grant only the required endpoints. Rotate an exposed key, update the client and revoke unused keys. Keep secrets out of issues and frontend bundles.
 - **Use profiles for separate sign-ins under one administrator.** Anyone with an admin session manages all profiles. Treat the entire installation and volume as one trust boundary.
+- **Keep provider keys out of clients.** Enter them only on your HTTPS or localhost dashboard. Check the provider’s billing and data retention terms before connecting. A key with billing enabled can incur charges.
 - **Validate function requests in the client.** Check the name, arguments and authorisation for each action before executing it. A model-generated call is never proof of permission. Treat attached documents and tool outputs as untrusted data.
-- **Treat backups as credentials.** The `promptport-data` volume contains administrator state, usage and the Codex login. Restrict access to it and its backups.
-- **Use the signed update channel.** The administrator can install verified stable PromptPort releases. The server contacts GitHub directly without sending app keys, cookies, prompts or Codex credentials. Use `PP_UPDATES=manual` or `off` to control checks. Never mount a Docker socket or give the server host administration rights.
+- **Treat backups as credentials.** The `promptport-data` volume contains administrator state, usage and provider credentials. Gemini and Claude require the original secret for outbound calls. Each key lives in a private file with mode `0600` on Linux. Anyone who can read the volume or a backup can use those credentials. Protect backups and revoke exposed keys at the provider.
+- **Use the signed update channel.** The administrator can install verified stable PromptPort releases. The server contacts GitHub directly without sending app keys, cookies, prompts or provider credentials. Use `PP_UPDATES=manual` or `off` to control checks. Never mount a Docker socket or give the server host administration rights.
 
 ## Reporting a vulnerability
 

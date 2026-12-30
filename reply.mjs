@@ -32,8 +32,9 @@ function chatReply(request, write) {
         id: result.call.call_id,
         type: 'function',
         function: { name: result.call.name, arguments: result.call.arguments },
+        ...(result.call.extra_content ? { extra_content: result.call.extra_content } : {}),
       };
-      const finish_reason = tool ? 'tool_calls' : 'stop';
+      const finish_reason = tool ? 'tool_calls' : result.limited ? 'length' : 'stop';
       if (!request.stream) {
         const message = {
           role: 'assistant',
@@ -113,13 +114,15 @@ function responsesReply(request, write) {
     },
     finish(result) {
       const donePart = { ...part, text: result.text };
+      const status = result.limited ? 'incomplete' : 'completed';
       const item = result.call
         ? { id: uid('fc_'), type: 'function_call', status: 'completed', ...result.call }
-        : { ...message, status: 'completed', content: [donePart] };
+        : { ...message, status, content: [donePart] };
       const response = {
         ...base,
-        status: 'completed',
-        completed_at: now(),
+        status,
+        incomplete_details: result.limited ? { reason: 'max_output_tokens' } : null,
+        completed_at: result.limited ? null : now(),
         output: [item],
         usage: usage(result.usage),
       };
@@ -138,7 +141,7 @@ function responsesReply(request, write) {
         event('response.content_part.done', { ...location, part: donePart });
       }
       event('response.output_item.done', { output_index: 0, item });
-      event('response.completed', { response });
+      event('response.' + status, { response });
     },
   };
 }

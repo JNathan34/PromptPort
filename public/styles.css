@@ -1066,6 +1066,67 @@ dialog {
 dialog::backdrop {
   background: #0007;
 }
+#provider-list {
+  display: grid;
+  gap: 9px;
+  margin: 20px 0 15px;
+}
+#provider-list button {
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  border-radius: 14px;
+  justify-content: space-between;
+}
+#provider-list button > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#provider-list small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mut);
+  margin-top: 3px;
+}
+#provider-list button > span:last-child {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.billing-check {
+  display: flex;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 12px;
+  background: var(--subtle);
+  margin: 16px 0;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.billing-check input {
+  flex: none;
+  width: 18px;
+  min-height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+#connect-save {
+  width: 100%;
+}
+.buttonrow.provider-links {
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+#usage-body > a {
+  display: inline-block;
+  margin-top: 12px;
+}
+.model-controls:has(> div[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#chatbox-host, #secure-connect, #profile-name {
+  overflow-wrap: anywhere;
+}
 body:has(dialog[open]) {
   overflow: hidden;
 }

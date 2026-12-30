@@ -5,8 +5,9 @@
 1. In a Docker Compose manager such as Portainer, create a stack from the public PromptPort Git repository. Use the `main` branch and the `compose.yaml` file. The manager must support building an image from the repository; this stack is not a prebuilt registry image.
 2. Set `PP_LAN_BIND_IP` to your server’s private IPv4 address in the stack environment. Optionally set `PP_LAN_HOST_PORT` if port 8787 is taken. Do not forward the LAN port on your router.
 3. Deploy. From the same network, open `http://SERVER-IP:8787` (or your chosen port) and create your administrator. Do this promptly on a trusted network: the first local visitor can claim an uninitialised instance.
-4. In **Overview**, select **Connect ChatGPT**. Open the official OpenAI page and enter the displayed code. If you normally use Google, choose **Continue with Google** there. If OpenAI asks for device code authorisation, enable it in your ChatGPT security settings and retry. No terminal, API credit purchase, or Cloudflare email verification is needed for local setup.
-5. Once connected, optionally run **Send test prompt**. Then use **API keys** and **Connect** to configure your client.
+4. For ChatGPT, open **Overview** and select **Connect ChatGPT**. Open the official OpenAI page and enter the displayed code. If you normally use Google, choose **Continue with Google** there. If OpenAI asks for device code authorisation, enable it in your ChatGPT security settings and retry. No terminal, API credit purchase, or Cloudflare email verification is needed for local setup.
+5. For Gemini or Claude, use **Overview → Providers** on HTTPS or localhost. Follow the [provider key and billing guide](clients.md#choose-a-provider). You can skip ChatGPT sign-in.
+6. Once connected, optionally run **Send test prompt**. Then use **API keys** and **Connect** to configure your client.
 
 ## Install from a local checkout
 
@@ -45,9 +46,9 @@ Use the sun or moon button to switch themes. Choose **Settings → Appearance �
 
 ## Optional account profiles
 
-**Main** uses your original Codex home, keys, model settings and activity. For another sign-in, open **Settings → Account profiles**, enter a name and choose **Add profile**. Connect that account in Overview, then create its app keys. The selector appears above the dashboard when multiple profiles exist. Renaming a profile keeps its bindings. The selected profile affects dashboard views and newly created keys only.
+**Main** uses your original Codex home, keys, model settings and activity. For another sign-in, open **Settings → Account profiles**, select the provider, enter a name and choose **Add profile**. Connect that account in Overview, then create its app keys. The selector appears above the dashboard when multiple profiles exist. Renaming a profile keeps its bindings. The selected profile affects dashboard views and newly created keys only.
 
-The same administrator manages up to three profiles. They share a request queue but have separate credentials, model lists, defaults, app keys, usage and Codex processes. There is no automatic account switching. If one account is unavailable, its apps must wait for that account. To move an app, create a new key in the destination profile and update the app. Revoke its old key.
+The same administrator manages up to five profiles. They share a request queue and keep separate credentials, model lists, defaults, app keys and usage. ChatGPT profiles each use a dedicated Codex process. Gemini and Claude profiles call the selected provider directly. There is no automatic account switching. If one account is unavailable, its apps must wait for that account. To move an app, create a new key in the destination profile and update the app. Revoke its old key.
 
 To remove an additional profile, export any usage history you need and revoke all of its active keys. Select that profile in Settings and choose **Remove**. This signs it out and hides the profile and its history. It does not erase historical rows or the profile directory from the private data volume. Main can be renamed or disconnected but cannot be removed.
 
@@ -57,11 +58,11 @@ Every app and dashboard test uses the same queue. Configure it in the stack envi
 
 | Setting | Default | Range | Purpose |
 | --- | --- | --- | --- |
-| `PP_CONCURRENCY` | `1` | 1–4 | Maximum active Codex turns. Each gets a separate thread. |
+| `PP_CONCURRENCY` | `1` | 1–4 | Maximum active requests across all providers. |
 | `PP_QUEUE_SIZE` | `8` | 0–32 | Waiting requests. Set to zero for immediate rejection when busy. |
 | `PP_QUEUE_TIMEOUT_MS` | `30000` | 1000–120000 | Longest time to wait for a slot, in milliseconds. |
 
-The server returns HTTP 429 with `Retry-After` when the queue is full or the wait expires. App keys also allow 30 requests per minute, including model discovery. A turn has a separate 90-second timeout. Give client and proxy timeouts room for both the queue and the turn. Disable response buffering on an SSE proxy. More simultaneous turns increase memory use and share the same account allowance.
+The server returns HTTP 429 with `Retry-After` when the queue is full or the wait expires. App keys also allow 30 requests per minute, including model discovery. After queueing, Codex turns have a 90-second timeout. Gemini and Claude model discovery allows 15 seconds and generation allows 180 seconds. Give client and proxy timeouts room for both the queue and the turn. Disable response buffering on an SSE proxy. More simultaneous turns increase memory use and share the same account allowance.
 
 ## Update or recover
 
@@ -84,7 +85,7 @@ Versions before 0.3.0 need a one-time rebuild. A release that changes the launch
 
 ### Recovery
 
-If the trial fails, PromptPort restores the previous server and database before reopening traffic. If power is lost during the trial, the next launch repeats recovery. Check **Settings → Server updates** for the result. The local snapshot covers the gateway database only. Keep separate full-volume backups for Codex sign-ins, hardware failure and manual rollback.
+If the trial fails, PromptPort restores the previous server and database before reopening traffic. If power is lost during the trial, the next launch repeats recovery. Check **Settings → Server updates** for the result. The local snapshot covers the gateway database only. Keep separate full-volume backups for provider credentials, hardware failure and manual rollback.
 
 For a manual rollback across a migration, restore the matching image **and** pre-upgrade volume while stopped. Older builds do not understand profile bindings or the new permissions. Secondary profiles issue keys in a distinct format that 0.1.8 rejects. Restoring an old backup also restores its sessions and key permissions. Review and revoke any credentials that should no longer work.
 
@@ -97,6 +98,6 @@ If a saved release fails verification during startup, keep the volume intact and
 
 - **The public page says Set up locally:** open the server’s private IP/port from the same network. Do not route the public tunnel to the LAN listener.
 - **No OpenAI sign-in code:** check that the current image is deployed and the container can make outbound HTTPS connections to OpenAI. Don’t disable TLS verification. On the official OpenAI page, follow any device-code authorisation prompt.
-- **My app can’t see the model:** confirm the app’s *backend* can reach PromptPort; a container’s localhost is not your host. The URL ends in `/v1`; paste a PromptPort key, not the ChatGPT password.
-- **The model is listed but chat fails:** check that ChatGPT is connected, the app key has Chat access and you have allowance remaining. Run **Send test prompt** in PromptPort to isolate the app connection.
+- **My app can’t see the model:** confirm the app’s *backend* can reach PromptPort; a container’s localhost is not your host. The URL ends in `/v1`; paste a PromptPort app key. Keep provider credentials on the gateway.
+- **The model is listed but chat fails:** check that the correct provider is connected, the app key has Chat access and you have allowance remaining. Run **Send test prompt** in PromptPort to isolate the app connection.
 - **Clipboard access was blocked:** use the HTTPS dashboard, **Copy** in the app, or select the code manually.

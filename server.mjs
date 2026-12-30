@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Secret, TOTP } from 'otpauth';
 import QR from 'qrcode';
 import { isIP } from 'node:net';
-import { profiles, autoModel, maxProfiles } from './profiles.mjs';
+import { profiles, providers, maxProfiles } from './profiles.mjs';
 import { createQueue, fail } from './queue.mjs';
 import { updateClient } from './update-client.mjs';
 import { parseRequest } from './request.mjs';
@@ -73,6 +73,7 @@ const tokenTotals = `coalesce(sum(reported_input),0) AS reportedInput,coalesce(s
 
 const accounts = profiles(db, data);
 async function selectModel(account, requested, requestedEffort, inherit = true, images = false) {
+  const { automatic: autoModel, label, provider } = account;
   if (typeof requested !== 'string' || !requested)
     throw fail(400, 'Select a model from the PromptPort model list.');
   if (
@@ -85,17 +86,23 @@ async function selectModel(account, requested, requestedEffort, inherit = true, 
   const useSaved = inherit && requested === autoModel;
   const id = useSaved ? saved.defaultModel : requested;
   const effort = requestedEffort === undefined ? (useSaved ? saved.defaultEffort : null) : requestedEffort;
-  if (id === autoModel && !effort && !images) return { model: undefined, effort: undefined };
+  if (provider === 'codex' && id === autoModel && !effort && !images)
+    return { model: undefined, effort: undefined };
   const catalog = await account.catalog();
-  if (catalog.unavailable) throw fail(503, 'The Codex model list is temporarily unavailable.');
-  if (!catalog.connected) throw fail(503, 'Connect ChatGPT from the PromptPort dashboard.');
+  if (catalog.unavailable)
+    throw fail(
+      catalog.status || 503,
+      catalog.error || 'The model list is temporarily unavailable.',
+      catalog.retryAfter
+    );
+  if (!catalog.connected) throw fail(503, 'Connect ' + label + ' from the PromptPort dashboard.');
   const row = catalog.models.find((x) => (id === autoModel ? x.isDefault : x.id === id));
   if (!row)
     throw fail(
       400,
       useSaved
-        ? 'The saved default or Codex recommendation is no longer listed. Choose a new default under Connect.'
-        : 'That model is not listed by Codex. Refresh the model list and choose again.'
+        ? 'Choose an available default model under Connect.'
+        : 'That model is not listed by ' + label + '. Refresh the model list and choose again.'
     );
   if (images && !row.images) throw fail(400, 'Choose a model that lists image input.');
   if (effort && !row.efforts.some((x) => x.id === effort))
@@ -143,7 +150,9 @@ const publicCookie = '__Host-promptport',
 const add = () => randomBytes(32).toString('base64url'),
   hash = (v) => createHash('sha256').update(v).digest('hex');
 // A pre-profile server must never accept another account's key on Main.
-const issueAppKey = (profile) => (profile === 'main' ? 'pp_' : 'pp_v2_') + add();
+// Older gateways must reject keys issued for providers they cannot route.
+const issueAppKey = (profile) =>
+  (profile === 'main' ? 'pp_' : accounts.get(profile).provider === 'codex' ? 'pp_v2_' : 'pp_v3_') + add();
 const sam = (a, b) =>
   typeof a === 'string' &&
   typeof b === 'string' &&
@@ -198,7 +207,8 @@ const send = (res, value, code = 200) => {
   res.end(JSON.stringify(value));
 };
 async function body(req, maxBytes = 262144) {
-  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) throw fail(415, 'JSON required.');
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
+    throw fail(415, 'JSON required.');
   let bytes = 0;
   const chunks = [];
   for await (const c of req) {
@@ -231,7 +241,7 @@ function step(secret, name, value) {
   return hit === null ? null : Math.floor(now / 30000) + hit;
 }
 const assets = new Map([
-  ...['icons', 'activity', 'examples', 'updates'].map((name) => [
+  ...['icons', 'activity', 'examples', 'updates', 'providers'].map((name) => [
     '/' + name + '.js',
     [name + '.js', 'application/javascript'],
   ]),
@@ -411,6 +421,7 @@ function listener(isLAN) {
             ? {
                 version: pkg.version,
                 profiles: accounts.list(),
+                providers,
                 maxProfiles,
                 base: req.ppOrigin.origin + '/v1',
                 localBase: local ? local.origin + '/v1' : null,
@@ -480,7 +491,9 @@ function listener(isLAN) {
           db.prepare('DELETE FROM sessions WHERE digest=?').run(s.id);
           res.setHeader(
             'Set-Cookie',
-            req.ppCookie + '=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + (req.ppSecure ? '; Secure' : '')
+            req.ppCookie +
+              '=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' +
+              (req.ppSecure ? '; Secure' : '')
           );
           return send(res, { ok: true });
         }
@@ -511,7 +524,10 @@ function listener(isLAN) {
         const account = accounts.get(profile),
           run = account.run;
         if (path === '/admin/profiles') {
-          if (m === 'POST') return send(res, accounts.create((await body(req)).name), 201);
+          if (m === 'POST') {
+            const { name, provider } = await body(req);
+            return send(res, accounts.create(name, provider), 201);
+          }
           if (m === 'PATCH') return send(res, accounts.rename(profile, (await body(req)).name));
           if (m === 'DELETE') {
             await changeConnection(account, () => accounts.remove(profile));
@@ -565,10 +581,11 @@ function listener(isLAN) {
           const requested = req.headers['content-type'] ? await body(req) : {};
           return await queued(res, { profile, session: s.id }, async (signal) => {
             try {
-              if (!(await run.status()).connected) throw fail(409, 'Connect ChatGPT before testing.');
+              if (!(await run.status()).connected)
+                throw fail(409, 'Connect ' + account.label + ' before testing.');
               const selected = await selectModel(
                 account,
-                requested.model ?? autoModel,
+                requested.model ?? account.automatic,
                 requested.reasoning_effort,
                 requested.useSavedDefault !== false
               );
@@ -578,17 +595,23 @@ function listener(isLAN) {
                 () => {},
                 signal
               );
+              if (result.limited || !result.text?.trim())
+                throw fail(502, 'No full test reply received. Try a different model.');
               return send(res, {
                 ok: true,
-                model: selected.model || autoModel,
+                model: selected.model || account.automatic,
                 effort: selected.effort || null,
                 durationMs: Math.round(performance.now() - started),
-                tokens: { source: result.usage.source, input: result.usage.input, output: result.usage.output },
+                tokens: {
+                  source: result.usage.source,
+                  input: result.usage.input,
+                  output: result.usage.output,
+                },
               });
             } catch (e) {
               throw e.status
                 ? e
-                : fail(502, 'Codex did not return a test reply. Check the connection or usage and retry.');
+                : fail(502, 'No test reply received. Check the connection and available usage.');
             }
           });
         }
@@ -600,6 +623,18 @@ function listener(isLAN) {
           }
         }
         if (m === 'POST' && path === '/admin/provider/connect') {
+          if (account.provider !== 'codex') {
+            rate('provider-connect:' + s.id, 10);
+            if (!req.ppSecure && !['localhost', '127.0.0.1', '[::1]'].includes(req.ppOrigin.hostname))
+              throw fail(403, 'Open the HTTPS dashboard or localhost to enter a provider key.');
+            const input = await body(req, 4096);
+            if (input.provider !== account.provider) throw fail(400, 'Check the selected provider.');
+            return await changeConnection(account, async () => {
+              const result = await run.connect(input);
+              account.save(result.model, null);
+              return send(res, { connected: true, model: result.model });
+            });
+          }
           rate('device', 4, 300000);
           try {
             const d = await changeConnection(account, () => run.begin());
@@ -723,7 +758,7 @@ function listener(isLAN) {
         }
       }
       if (apiMethod) {
-        const match = /^Bearer +(pp_(?:v2_)?[A-Za-z0-9_-]{43})$/i.exec(req.headers.authorization || '');
+        const match = /^Bearer +(pp_(?:v[23]_)?[A-Za-z0-9_-]{43})$/i.exec(req.headers.authorization || '');
         const k =
           match &&
           db
@@ -740,13 +775,19 @@ function listener(isLAN) {
           run = account.run;
         if (path === '/v1/models') {
           if (keyPermissions(k.scope).models !== 'read') throw fail(403, 'This key can’t list models.');
-          const { models } = await account.catalog();
+          const { models, connected, unavailable, error, status, retryAfter } = await account.catalog();
+          if (account.provider !== 'codex' && !connected)
+            throw fail(
+              status || 503,
+              unavailable ? error || 'Could not load models.' : 'Connect ' + account.label + ' first.',
+              retryAfter
+            );
           db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(), k.id);
           return send(res, {
             object: 'list',
             data: [
-              { id: autoModel, object: 'model', created: 0, owned_by: 'promptport' },
-              ...models.map((x) => ({ id: x.id, object: 'model', created: 0, owned_by: 'openai' })),
+              { id: account.automatic, object: 'model', created: 0, owned_by: 'promptport' },
+              ...models.map((x) => ({ id: x.id, object: 'model', created: 0, owned_by: account.owner })),
             ],
           });
         }
@@ -756,7 +797,7 @@ function listener(isLAN) {
           if (keyPermissions(k.scope)[permission] !== 'write')
             throw fail(403, 'This key cannot use that endpoint.');
           const payload = await body(req, 4 * 1024 * 1024);
-          const request = parseRequest(payload, responses);
+          const request = parseRequest(payload, responses, account.provider);
           // An admin may have rotated, restricted or revoked the key during upload.
           const current = db
             .prepare('SELECT scope FROM keys WHERE id=? AND digest=? AND revoked IS NULL')
@@ -768,8 +809,9 @@ function listener(isLAN) {
               recorded = false;
             try {
               const connected = await run.status().catch(() => null);
-              if (!connected) throw fail(503, 'Codex is temporarily unavailable.', 5);
-              if (!connected.connected) throw fail(503, 'Connect ChatGPT from the PromptPort dashboard.');
+              if (!connected) throw fail(503, account.label + ' is temporarily unavailable.', 5);
+              if (!connected.connected)
+                throw fail(503, 'Connect ' + account.label + ' from the PromptPort dashboard.');
               const selected = await selectModel(
                 account,
                 request.model,
@@ -778,14 +820,23 @@ function listener(isLAN) {
                 request.images.length > 0
               );
               signal.throwIfAborted();
-              reply = createReply(res, request);
-              const result = await run.complete({ ...request, ...selected }, reply.onDelta, signal);
+              // Preserve the upstream HTTP error until generation actually starts.
+              if (account.provider === 'codex') reply = createReply(res, request);
+              const result = await run.complete(
+                { ...request, ...selected },
+                (text) => {
+                  reply ??= createReply(res, request);
+                  reply.onDelta(text);
+                },
+                signal
+              );
+              reply ??= createReply(res, request);
               recordCompletion(k.profile, k.id, result.usage);
               recorded = true;
               reply.finish(result);
             } catch (e) {
               if (!recorded && e.usage?.source === 'reported') recordUsage(k.id, e.usage, today());
-              const error = e.status ? e : fail(502, 'Codex could not complete the request.');
+              const error = e.status ? e : fail(502, account.label + ' could not complete the request.');
               if (res.headersSent && reply && !res.destroyed) {
                 reply.fail(error.message);
                 return;

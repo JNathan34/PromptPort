@@ -56,6 +56,40 @@
           <select id="profile-choice"></select>
         </div>
         <p id="notice" class="error" role="status"></p>
+        <dialog id="providers-dialog" aria-labelledby="providers-title">
+          <div class="card-row">
+            <h2 id="providers-title">AI providers</h2>
+            <button class="quiet compact-btn" id="providers-close">Close</button>
+          </div>
+          <p>Each provider has its own keys and activity. Adding one keeps your current apps connected.</p>
+          <div id="provider-list"></div>
+          <p class="micro">Manage additional accounts in <a href="#security" id="provider-settings">Settings</a>.</p>
+          <p id="providers-error" role="status" class="error"></p>
+        </dialog>
+        <dialog id="connect-dialog" aria-labelledby="connect-title">
+          <div class="card-row">
+            <h2 id="connect-title">Connect provider</h2>
+            <button id="connect-close" class="quiet compact-btn">Close</button>
+          </div>
+          <p id="connect-description"></p>
+          <div class="buttonrow provider-links">
+            <a id="provider-key-link" rel="noopener noreferrer" target="_blank"></a>
+            <a id="check-billing" rel="noopener noreferrer" target="_blank">Check billing</a>
+          </div>
+          <form id="provider-key-form" autocomplete="off">
+            <label for="provider-key" id="provider-key-label">Provider key</label>
+            <input type="password" id="provider-key" required maxlength="2048" autocomplete="off"
+              autocapitalize="none" spellcheck="false" aria-describedby="key-privacy" />
+            <p class="micro" id="key-privacy">Stored on this server. Give apps a separate PromptPort key.</p>
+            <label class="billing-check">
+              <input type="checkbox" id="billing-confirm" required />
+              <span id="billing-description"></span>
+            </label>
+            <p id="connect-error" class="error" role="status"></p>
+            <button type="submit" id="connect-save">Check key and connect</button>
+          </form>
+          <p id="secure-connect" hidden></p>
+        </dialog>
         <div id="overview" class="view">
           <header class="heading-row">
             <h1>Overview</h1>
@@ -63,6 +97,9 @@
               <a class="queue-info" href="#security" title="See request limits in Settings"
                 ><i data-icon="activity"></i><span id="queue">Checking queue…</span></a
               >
+              <button class="sub compact-btn" data-providers id="show-providers">
+                <i data-icon="connect"></i>Providers
+              </button>
               <button id="refreshUsage" aria-label="Refresh" class="sub compact-btn">
                 <i data-icon="refresh"></i><span>Refresh</span>
               </button>
@@ -109,17 +146,18 @@
           <div class="overview-grid" id="connection-cards">
             <section class="panel" id="account-link">
               <div class="card-row">
-                <h2><i data-icon="account"></i>ChatGPT</h2>
+                <h2><i data-icon="account"></i><span id="provider-title">ChatGPT</span></h2>
                 <span id="status" class="tag">Checking…</span>
               </div>
               <p id="provider-help">Connect the account whose Codex allowance you want to use.</p>
+              <p id="model-error" class="error" role="status"></p>
               <div class="default-model" id="profile" hidden>
                 <a id="profile-link" href="#integration"
                   ><span id="profile-name"></span><i data-icon="arrow"></i
                 ></a>
               </div>
               <div class="buttonrow">
-                <button id="connect" hidden>Connect ChatGPT<i data-icon="arrow"></i></button>
+                <button id="connect" hidden><span id="connect-label">Connect ChatGPT</span><i data-icon="arrow"></i></button>
                 <button id="test" hidden><i data-icon="send"></i>Send test prompt</button>
                 <button id="disconnect" class="quiet" hidden>Disconnect</button>
               </div>
@@ -127,7 +165,7 @@
               <div id="device" role="status"></div>
             </section>
             <section class="panel" id="usage">
-              <h2><i data-icon="meter"></i>Codex allowance</h2>
+              <h2><i data-icon="meter"></i><span id="allowance-title">Codex allowance</span></h2>
               <div id="usage-body"><p>Checking usage…</p></div>
             </section>
           </div>
@@ -143,7 +181,7 @@
           <header class="heading-row">
             <div>
               <h1>API keys</h1>
-              <p>Give each app its own key and permissions.</p>
+              <p id="app-key-help">Give each app its own key and permissions.</p>
             </div>
             <button id="open-key"><i data-icon="plus"></i>Create key</button>
           </header>
@@ -254,7 +292,10 @@
         </div>
         <div id="integration" class="view">
           <header>
-            <h1>Connect an app</h1>
+            <div class="card-row">
+              <h1>Connect an app</h1>
+              <button class="sub compact-btn" data-providers><i data-icon="connect"></i>Providers</button>
+            </div>
             <p>Set up a client with your server address and an API key.</p>
           </header>
           <div class="overview-grid">
@@ -281,6 +322,11 @@
                 Choose Chat Completions or stateless Responses. Both support streaming, inline images, text
                 files and client functions.
               </p>
+              <details>
+                <summary>Chatbox</summary>
+                <p>Choose OpenAI for every provider. Paste your PromptPort app key and use
+                  <strong id="chatbox-host"></strong> as API Host. Choose Fetch, then pick a listed model.</p>
+              </details>
               <details>
                 <summary>Open WebUI</summary>
                 <p>
@@ -314,7 +360,7 @@
           </div>
           <section class="panel" id="models">
             <div class="card-row">
-              <h2><i data-icon="settings"></i>OpenAI models</h2>
+              <h2><i data-icon="settings"></i><span id="model-provider">OpenAI models</span></h2>
               <button id="refreshModels" class="sub compact-btn">Refresh list</button>
             </div>
             <p id="model-list-state" role="status">Checking the Codex model list…</p>
@@ -405,7 +451,7 @@
           <section class="panel" id="profiles">
             <h2><i data-icon="account"></i>Account profiles</h2>
             <p>
-              Each profile has its own ChatGPT sign-in, app keys, default model and activity. Apps always use
+              Each profile has its own provider, app keys, default model and activity. Apps always use
               the profile that issued their key.
             </p>
             <form id="rename-profile" class="profile-form">
@@ -417,6 +463,10 @@
               <button type="button" class="sub danger" id="remove-profile" hidden>Remove</button>
             </form>
             <form id="add-profile" class="profile-form">
+              <div>
+                <label for="new-provider">Provider</label>
+                <select id="new-provider" name="provider"></select>
+              </div>
               <div>
                 <label for="new-profile">New profile</label
                 ><input id="new-profile" name="name" placeholder="e.g. Work" required maxlength="32" />

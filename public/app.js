@@ -2,6 +2,7 @@ import { icons } from './icons.js';
 import { activityPanel } from './activity.js';
 import { exampleRequest } from './examples.js';
 import { updatePanel } from './updates.js';
+import { providerPanel } from './providers.js';
 
 icons(document.querySelector('#rail'));
 const root = document.querySelector('#app');
@@ -94,7 +95,8 @@ async function api(path, method = 'GET', data) {
     throw Error('Session expired. Sign in again.');
   }
   const x = await r.json().catch(() => null);
-  if (!r.ok || !x) throw Error(x?.error?.message || 'Could not reach PromptPort. Check the server and retry.');
+  if (!r.ok || !x)
+    throw Error(x?.error?.message || 'Could not reach PromptPort. Check the server and retry.');
   return x;
 }
 const output = (id, value) => {
@@ -246,7 +248,11 @@ async function draw() {
   rememberProfile(current.id);
   const chooser = get('profile-choice');
   get('profile-bar').hidden = state.profiles.length === 1;
-  for (const p of state.profiles) chooser.add(new Option(p.name, p.id));
+  function profileLabel(p) {
+    const label = state.providers[p.provider].label;
+    return p.name === label ? label : p.name + ' · ' + label;
+  }
+  for (const p of state.profiles) chooser.add(new Option(profileLabel(p), p.id));
   chooser.value = current.id;
   async function switchProfile(id, overview = false) {
     rememberProfile(id);
@@ -254,12 +260,18 @@ async function draw() {
     await draw();
   }
   chooser.onchange = () => switchProfile(chooser.value).catch((e) => output('notice', e.message));
+  const { label, automatic } = state.providers[current.provider];
+  const external = providerPanel({ state, current, api, switchProfile, draw });
+  const source = external ? label : 'Codex';
   get('profile-name-input').value = current.name;
   get('remove-profile').hidden = current.id === 'main';
   get('add-profile').hidden = state.profiles.length >= state.maxProfiles;
   output(
     'profile-help',
-    state.profiles.length + ' of ' + state.maxProfiles + ' profiles in use. Connect each account from Overview.'
+    state.profiles.length +
+      ' of ' +
+      state.maxProfiles +
+      ' profiles in use. Connect each account from Overview.'
   );
   async function editProfile(fn) {
     const result = get('profile-result');
@@ -279,7 +291,8 @@ async function draw() {
     editProfile(async (result) => {
       const updated = await api('profiles', 'PATCH', values);
       current.name = updated.name;
-      chooser.selectedOptions[0].textContent = updated.name;
+      chooser.selectedOptions[0].textContent = profileLabel(current);
+      output('app-key-help', 'Keys created here use ' + label + ' on the “' + current.name + '” profile.');
       get('profile-name-input').value = updated.name;
       result.textContent = 'Profile renamed.';
     })
@@ -296,7 +309,9 @@ async function draw() {
         !confirm(
           'Remove “' +
             current.name +
-            '” and disconnect its ChatGPT account? Its historic usage will no longer be visible.'
+            '” and disconnect ' +
+            label +
+            '? Its historic usage will no longer be visible.'
         )
       )
         return;
@@ -322,13 +337,18 @@ async function draw() {
   );
   output(
     'mfaState',
-    state.totp ? 'Authenticator enabled.' : 'Add a six-digit code from your authenticator app when you sign in.'
+    state.totp
+      ? 'Authenticator enabled.'
+      : 'Add a six-digit code from your authenticator app when you sign in.'
   );
   get('mfa').hidden = state.totp;
-  const automatic = 'promptport-codex';
   const picker = get('model-picker'),
     effort = get('effort-picker'),
     theme = get('theme-picker');
+  picker.options[0].value = automatic;
+  output('model-id', automatic);
+  effort.parentElement.hidden = !!external;
+  get('effort-help').hidden = !!external;
   theme.value = window.promptportTheme.get();
   theme.onchange = () => window.promptportTheme.set(theme.value);
   let catalog = { models: [], defaultModel: automatic, defaultEffort: null },
@@ -402,23 +422,26 @@ async function draw() {
     updateExample();
     get('testModel').hidden = !catalog.connected || catalog.unavailable;
     const selected = catalog.models.find((x) => x.id === catalog.defaultModel);
-    const label =
+    const modelLabel =
       selected?.name ||
-      (catalog.defaultModel === automatic ? 'Codex automatic' : catalog.defaultModel + ' (not listed)');
+      (catalog.defaultModel === automatic ? source + ' automatic' : catalog.defaultModel + ' (not listed)');
     output(
       'model-default',
       !loadedModels
         ? ''
         : 'Saved default: ' +
-            label +
-            ' · ' +
-            (catalog.defaultEffort ? effortName(catalog.defaultEffort) : 'Model default') +
-            '. Applies to apps using promptport-codex unless they send an override.'
+            modelLabel +
+            (external
+              ? ''
+              : ' · ' + (catalog.defaultEffort ? effortName(catalog.defaultEffort) : 'Model default')) +
+            '. Applies to apps using ' +
+            automatic +
+            '.'
     );
   }
   async function models(refresh = false) {
     const request = ++modelLoad;
-    output('model-list-state', 'Checking the Codex model list…');
+    output('model-list-state', 'Checking the ' + source + ' model list…');
     try {
       const next = await api('provider/models' + (refresh ? '?refresh=1' : ''));
       if (request !== modelLoad) return;
@@ -426,14 +449,23 @@ async function draw() {
       const previousEffort = loadedModels ? effort.value : next.defaultEffort;
       loadedModels = true;
       catalog = next;
-      const fallback = el('option', 'Automatic (Codex picks)');
+      if (external) {
+        output('model-error', next.error || '');
+        if (next.connected || next.unavailable) {
+          output('status', next.unavailable ? 'Check connection' : 'Connected');
+          get('status').dataset.connected = String(!next.unavailable);
+        }
+      }
+      const fallback = el('option', external ? 'Automatic (recommended model)' : 'Automatic (Codex picks)');
       fallback.value = automatic;
       picker.replaceChildren(
         fallback,
         ...next.models.map((m) => {
           const o = el(
             'option',
-            m.name + (m.isDefault ? ' (Codex default)' : '') + (m.images ? ' · images' : '')
+            m.name +
+              (m.isDefault ? (external ? ' (recommended)' : ' (Codex default)') : '') +
+              (m.images ? ' · images' : '')
           );
           o.value = m.id;
           return o;
@@ -445,12 +477,14 @@ async function draw() {
       output(
         'model-list-state',
         next.unavailable
-          ? 'Couldn’t load models. Try refreshing the list.'
+          ? next.error || 'Couldn’t load models. Try refreshing the list.'
           : !next.connected
-            ? 'Connect ChatGPT in Overview to see more models.'
+            ? 'Connect ' + label + ' in Overview to see more models.'
             : !next.models.length
-              ? 'Codex didn’t return additional text models.'
-              : 'Pick a model here or in your connected app. Use Test model to check access for your account.'
+              ? source + ' didn’t return additional text models.'
+              : external
+                ? 'A listed model may need extra access. Testing uses your ' + label + ' API allowance.'
+                : 'Pick a model here or in your connected app. Use Test model to check access for your account.'
       );
       showEfforts(previousEffort);
       showSelectedModel();
@@ -483,8 +517,12 @@ async function draw() {
     const p = await api('provider');
     connected = p.connected;
     const plan = p.plan ? String(p.plan).replace(/^./, (c) => c.toUpperCase()) : '';
-    get('status').dataset.connected = String(connected);
-    output('status', connected ? 'Connected' : p.unavailable ? 'Unavailable' : 'Not connected');
+    get('status').dataset.connected = String(connected && !p.issue);
+    if (external && p.issue) output('model-error', p.issue);
+    output(
+      'status',
+      p.issue ? 'Check connection' : connected ? 'Connected' : p.unavailable ? 'Unavailable' : 'Not connected'
+    );
     for (const id of ['disconnect', 'test', 'test-help', 'profile']) get(id).hidden = !connected;
     get('connect').hidden = connected || p.unavailable;
     output(
@@ -492,8 +530,10 @@ async function draw() {
       connected
         ? (plan ? plan + ' plan · ' : '') + 'Default model'
         : p.unavailable
-          ? 'Codex is unavailable. Check the server and refresh.'
-          : 'Connect ChatGPT to use your Codex allowance here.'
+          ? source + ' is unavailable. Check the server and refresh.'
+          : external
+            ? 'Connect ' + label + ' once, then create a PromptPort key for your app.'
+            : 'Connect ChatGPT to use your Codex allowance here.'
     );
     onboarding();
     return connected;
@@ -540,6 +580,7 @@ async function draw() {
   }
   async function usage() {
     const box = get('usage-body');
+    if (external) return external.usage(box);
     box.replaceChildren(el('p', 'Checking usage…'));
     const info = await api('provider/usage');
     box.replaceChildren();
@@ -624,7 +665,9 @@ async function draw() {
         el(
           'p',
           number(t.reportedInput + t.reportedOutput) +
-            ' reported by Codex · ' +
+            ' reported by ' +
+            source +
+            ' · ' +
             number(t.estimatedInput + t.estimatedOutput) +
             ' estimated from text'
         )
@@ -812,7 +855,9 @@ async function draw() {
     if (key) {
       const p = getPermissions(key);
       get('keyname').value = key.name;
-      const radio = [...form.querySelectorAll('input[name="permissionMode"]')].find((x) => x.value === p.mode);
+      const radio = [...form.querySelectorAll('input[name="permissionMode"]')].find(
+        (x) => x.value === p.mode
+      );
       if (radio) radio.checked = true;
       get('perm-models').value = p.models;
       get('perm-chat').value = p.chatCompletions;
@@ -975,7 +1020,7 @@ async function draw() {
   act('testModel', async () => {
     const model = picker.value,
       level = effort.value;
-    output('model-result', 'Waiting for a reply from Codex…');
+    output('model-result', 'Waiting for a reply from ' + source + '…');
     try {
       const result = await api('provider/test', 'POST', {
         model,
@@ -1004,14 +1049,15 @@ async function draw() {
     }
   });
   act('refreshUsage', async () => {
+    if (external) await models(true);
     await Promise.all([status(), stats(), usage(), list()]);
   });
   act('test', async () => {
     const n = get('device');
-    n.replaceChildren(el('p', 'Waiting for a reply from Codex…'));
+    n.replaceChildren(el('p', 'Waiting for a reply from ' + source + '…'));
     try {
       await api('provider/test', 'POST');
-      n.replaceChildren(el('p', 'Test passed. Codex returned a reply.'));
+      n.replaceChildren(el('p', 'Test passed. ' + source + ' returned a reply.'));
       await usage();
     } catch (e) {
       n.replaceChildren();
@@ -1019,6 +1065,7 @@ async function draw() {
     }
   });
   act('connect', async () => {
+    if (external) return external.connect();
     clearTimeout(timer);
     const request = api('provider/connect', 'POST'),
       automatic = startAutomaticCodeCopy(request);
@@ -1078,7 +1125,8 @@ async function draw() {
           return;
         }
         if (Date.now() < expires) timer = setTimeout(poll, 3000);
-        else n.replaceChildren(el('p', 'This sign-in attempt expired. Select Connect ChatGPT for a new code.'));
+        else
+          n.replaceChildren(el('p', 'This sign-in attempt expired. Select Connect ChatGPT for a new code.'));
       } catch (e) {
         output('notice', e.message);
       }
@@ -1087,7 +1135,11 @@ async function draw() {
   });
   act('disconnect', async () => {
     if (
-      !confirm('Disconnect ChatGPT? Apps will stop receiving replies and the saved default model will reset.')
+      !confirm(
+        'Disconnect ' +
+          label +
+          '? Apps on this profile will stop receiving replies and its default model will reset.'
+      )
     )
       return;
     clearTimeout(timer);

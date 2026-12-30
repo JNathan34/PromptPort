@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Choose **Providers** on Overview to add Gemini or Claude alongside ChatGPT. Each profile has separate credentials, models, app keys, defaults and activity. Up to five profiles can share the same gateway.
+- Connect Gemini with a Google AI Studio key or Claude with an Anthropic Console key. These use API quota or credits, separate from chat plans. Setup checks model access without generating a reply. Confirm the provider’s billing settings before connecting.
+- Use the same OpenAI-compatible client, URLs and permissions for every profile. Chat Completions and Responses support plain replies, streaming, inline images and text files, structured output and a single client function per turn.
+- Preserve existing ChatGPT profiles and keys. New Gemini and Claude keys are rejected by older PromptPort releases. Requests never switch profiles automatically.
+
 ## 0.3.2
 
 - Fix Chatbox Web connection checks, model discovery and streaming. Browser preflight no longer requires an API key. Every actual API call still requires a valid key with permission for that endpoint.
