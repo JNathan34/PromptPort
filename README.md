@@ -108,3 +108,7 @@ Open **Settings → Server updates**. When a new signed release is available, ch
 For local development, use Node.js 24 and run `npm ci` followed by `npm test`. See [Contributing](CONTRIBUTING.md) for browser checks. The tests use simulated account replies and disposable upgrade data. No real accounts or API keys are required.
 
 Provider marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the MIT license. Each SVG includes the license. The marks identify their respective services.
+
+## Licence
+
+No repository-wide licence has been granted. Provider icons have their own MIT notices, as described above.
