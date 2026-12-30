@@ -250,7 +250,8 @@ async function draw() {
   get('profile-bar').hidden = state.profiles.length === 1;
   function profileLabel(p) {
     const label = state.providers[p.provider].label;
-    return p.name === label ? label : p.name + ' · ' + label;
+    const name = p.name === label ? label : p.name + ' · ' + label;
+    return state.providers[p.provider].available ? name : name + ' (inactive)';
   }
   for (const p of state.profiles) chooser.add(new Option(profileLabel(p), p.id));
   chooser.value = current.id;
@@ -260,9 +261,9 @@ async function draw() {
     await draw();
   }
   chooser.onchange = () => switchProfile(chooser.value).catch((e) => output('notice', e.message));
-  const { label, automatic } = state.providers[current.provider];
-  const external = providerPanel({ state, current, api, switchProfile, draw });
-  const source = external ? label : 'Codex';
+  const { label, available, automatic } = state.providers[current.provider];
+  const updateKeyHint = providerPanel({ state, current, switchProfile, api, signal });
+  const source = available ? 'Codex' : label;
   get('profile-name-input').value = current.name;
   get('remove-profile').hidden = current.id === 'main';
   get('add-profile').hidden = state.profiles.length >= state.maxProfiles;
@@ -292,7 +293,7 @@ async function draw() {
       const updated = await api('profiles', 'PATCH', values);
       current.name = updated.name;
       chooser.selectedOptions[0].textContent = profileLabel(current);
-      output('app-key-help', 'Keys created here use ' + label + ' on the “' + current.name + '” profile.');
+      updateKeyHint();
       get('profile-name-input').value = updated.name;
       result.textContent = 'Profile renamed.';
     })
@@ -345,10 +346,10 @@ async function draw() {
   const picker = get('model-picker'),
     effort = get('effort-picker'),
     theme = get('theme-picker');
-  picker.options[0].value = automatic;
-  output('model-id', automatic);
-  effort.parentElement.hidden = !!external;
-  get('effort-help').hidden = !!external;
+  if (available) {
+    picker.options[0].value = automatic;
+    output('model-id', automatic);
+  }
   theme.value = window.promptportTheme.get();
   theme.onchange = () => window.promptportTheme.set(theme.value);
   let catalog = { models: [], defaultModel: automatic, defaultEffort: null },
@@ -422,26 +423,24 @@ async function draw() {
     updateExample();
     get('testModel').hidden = !catalog.connected || catalog.unavailable;
     const selected = catalog.models.find((x) => x.id === catalog.defaultModel);
-    const modelLabel =
+    const label =
       selected?.name ||
-      (catalog.defaultModel === automatic ? source + ' automatic' : catalog.defaultModel + ' (not listed)');
+      (catalog.defaultModel === automatic ? 'Codex automatic' : catalog.defaultModel + ' (not listed)');
     output(
       'model-default',
       !loadedModels
         ? ''
         : 'Saved default: ' +
-            modelLabel +
-            (external
-              ? ''
-              : ' · ' + (catalog.defaultEffort ? effortName(catalog.defaultEffort) : 'Model default')) +
-            '. Applies to apps using ' +
-            automatic +
-            '.'
+            label +
+            ' · ' +
+            (catalog.defaultEffort ? effortName(catalog.defaultEffort) : 'Model default') +
+            '. Applies to apps using promptport-codex unless they send an override.'
     );
   }
   async function models(refresh = false) {
+    if (!available) return;
     const request = ++modelLoad;
-    output('model-list-state', 'Checking the ' + source + ' model list…');
+    output('model-list-state', 'Checking the Codex model list…');
     try {
       const next = await api('provider/models' + (refresh ? '?refresh=1' : ''));
       if (request !== modelLoad) return;
@@ -449,23 +448,14 @@ async function draw() {
       const previousEffort = loadedModels ? effort.value : next.defaultEffort;
       loadedModels = true;
       catalog = next;
-      if (external) {
-        output('model-error', next.error || '');
-        if (next.connected || next.unavailable) {
-          output('status', next.unavailable ? 'Check connection' : 'Connected');
-          get('status').dataset.connected = String(!next.unavailable);
-        }
-      }
-      const fallback = el('option', external ? 'Automatic (recommended model)' : 'Automatic (Codex picks)');
+      const fallback = el('option', 'Automatic (Codex picks)');
       fallback.value = automatic;
       picker.replaceChildren(
         fallback,
         ...next.models.map((m) => {
           const o = el(
             'option',
-            m.name +
-              (m.isDefault ? (external ? ' (recommended)' : ' (Codex default)') : '') +
-              (m.images ? ' · images' : '')
+            m.name + (m.isDefault ? ' (Codex default)' : '') + (m.images ? ' · images' : '')
           );
           o.value = m.id;
           return o;
@@ -477,14 +467,12 @@ async function draw() {
       output(
         'model-list-state',
         next.unavailable
-          ? next.error || 'Couldn’t load models. Try refreshing the list.'
+          ? 'Couldn’t load models. Try refreshing the list.'
           : !next.connected
-            ? 'Connect ' + label + ' in Overview to see more models.'
+            ? 'Connect ChatGPT in Overview to see more models.'
             : !next.models.length
-              ? source + ' didn’t return additional text models.'
-              : external
-                ? 'A listed model may need extra access. Testing uses your ' + label + ' API allowance.'
-                : 'Pick a model here or in your connected app. Use Test model to check access for your account.'
+              ? 'Codex didn’t return additional text models.'
+              : 'Pick a model here or in your connected app. Use Test model to check access for your account.'
       );
       showEfforts(previousEffort);
       showSelectedModel();
@@ -515,10 +503,13 @@ async function draw() {
   }
   const status = async () => {
     const p = await api('provider');
+    if (!available) {
+      get('disconnect').hidden = !p.savedKey;
+      return false;
+    }
     connected = p.connected;
     const plan = p.plan ? String(p.plan).replace(/^./, (c) => c.toUpperCase()) : '';
     get('status').dataset.connected = String(connected && !p.issue);
-    if (external && p.issue) output('model-error', p.issue);
     output(
       'status',
       p.issue ? 'Check connection' : connected ? 'Connected' : p.unavailable ? 'Unavailable' : 'Not connected'
@@ -531,9 +522,7 @@ async function draw() {
         ? (plan ? plan + ' plan · ' : '') + 'Default model'
         : p.unavailable
           ? source + ' is unavailable. Check the server and refresh.'
-          : external
-            ? 'Connect ' + label + ' once, then create a PromptPort key for your app.'
-            : 'Connect ChatGPT to use your Codex allowance here.'
+          : 'Connect ChatGPT to use your Codex allowance here.'
     );
     onboarding();
     return connected;
@@ -557,7 +546,7 @@ async function draw() {
     output('tokensToday', showTokens(x.tokensToday));
     queueStatus(x.queue);
     showActivity(x.activity);
-    profile(x.defaultModel, x.defaultEffort);
+    if (available) profile(x.defaultModel, x.defaultEffort);
     onboarding();
   }
   const formatNumber = new Intl.NumberFormat();
@@ -580,7 +569,7 @@ async function draw() {
   }
   async function usage() {
     const box = get('usage-body');
-    if (external) return external.usage(box);
+    if (!available) return;
     box.replaceChildren(el('p', 'Checking usage…'));
     const info = await api('provider/usage');
     box.replaceChildren();
@@ -764,7 +753,9 @@ async function draw() {
     empty.hidden = rows.length > 0;
     empty.textContent =
       !query && filter === 'active'
-        ? 'No active keys. Create one to connect an app.'
+        ? available
+          ? 'No active keys. Create one to connect an app.'
+          : 'No inactive keys.'
         : 'No keys match this filter.';
     const cell = (v, label) => {
       const td = el('td');
@@ -775,9 +766,9 @@ async function draw() {
     for (const k of rows) {
       const tr = el('tr'),
         name = el('th', k.name),
-        statusCell = cell(k.revoked ? 'Revoked' : 'Active', 'Status');
+        statusCell = cell(k.revoked ? 'Revoked' : available ? 'Active' : 'Inactive', 'Status');
       name.scope = 'row';
-      statusCell.className = k.revoked ? 'key-revoked' : 'key-active';
+      statusCell.className = k.revoked || !available ? 'key-revoked' : 'key-active';
       const p = getPermissions(k),
         permission = cell(permissionLabels[p.mode] || 'Restricted', 'Permissions');
       if (p.mode === 'restricted') {
@@ -798,7 +789,16 @@ async function draw() {
         void loadKeyUsage(k);
       };
       action.append(usageLink);
-      if (!k.revoked) {
+      if (!k.revoked && !available) {
+        const revoke = el('button', 'Revoke');
+        revoke.className = 'sub compact-btn danger';
+        revoke.setAttribute('aria-label', 'Revoke ' + k.name);
+        revoke.onclick = () => {
+          if (confirm('Revoke “' + k.name + '”? This cannot be undone.'))
+            void manageKey(() => api('keys/' + k.id, 'DELETE'));
+        };
+        action.append(revoke);
+      } else if (!k.revoked) {
         const edit = el('button', 'Edit');
         edit.className = 'sub compact-btn';
         edit.setAttribute('aria-label', 'Edit ' + k.name);
@@ -1049,7 +1049,6 @@ async function draw() {
     }
   });
   act('refreshUsage', async () => {
-    if (external) await models(true);
     await Promise.all([status(), stats(), usage(), list()]);
   });
   act('test', async () => {
@@ -1065,7 +1064,7 @@ async function draw() {
     }
   });
   act('connect', async () => {
-    if (external) return external.connect();
+    if (!available) return;
     clearTimeout(timer);
     const request = api('provider/connect', 'POST'),
       automatic = startAutomaticCodeCopy(request);
@@ -1134,6 +1133,14 @@ async function draw() {
     timer = setTimeout(poll, 3000);
   });
   act('disconnect', async () => {
+    if (!available) {
+      if (!confirm('Remove the saved ' + label + ' key from this server? Your past usage will remain.'))
+        return;
+      await api('provider/disconnect', 'POST');
+      await status();
+      output('device', 'Saved key removed. You can also revoke it directly with ' + label + '.');
+      return;
+    }
     if (
       !confirm(
         'Disconnect ' +
@@ -1186,7 +1193,7 @@ async function draw() {
     },
     { signal }
   );
-  updateExample();
+  if (available) updateExample();
   await Promise.allSettled([
     models(),
     status().catch((e) => {

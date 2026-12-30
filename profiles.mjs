@@ -1,17 +1,35 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runner } from './runner.mjs';
-import { apiProvider } from './api-provider.mjs';
 import { fail } from './queue.mjs';
 
 export const providers = {
-  codex: { label: 'ChatGPT', owner: 'openai', automatic: 'promptport-codex' },
-  gemini: { label: 'Gemini', owner: 'google', automatic: 'promptport-gemini' },
-  claude: { label: 'Claude', owner: 'anthropic', automatic: 'promptport-claude' },
+  codex: { label: 'ChatGPT', available: true, owner: 'openai', automatic: 'promptport-codex' },
+  gemini: { label: 'Gemini', available: false },
+  claude: { label: 'Claude', available: false },
 };
 export const maxProfiles = 5;
 
-export function profiles(db, data, transport = fetch) {
+// Keep 0.4.0 profiles for usage exports and explicit cleanup. Never read their
+// secrets, launch a Codex process for them, or forward requests to another profile.
+function inactiveProfile(provider, directory) {
+  const file = join(directory, provider + '.key');
+  const savedKey = () => existsSync(file) || existsSync(file + '.tmp');
+  return {
+    savedKey,
+    status: async () => ({ connected: false, unavailable: true, savedKey: savedKey() }),
+    usage: async () => ({ connected: false, available: false, windows: [] }),
+    models: async () => ({ connected: false, unavailable: true, models: [] }),
+    logout() {
+      rmSync(file, { force: true });
+      rmSync(file + '.tmp', { force: true });
+    },
+    close() {},
+  };
+}
+
+export function profiles(db, data) {
   // Keep the original credentials in place. New profiles use generated IDs,
   // never user-entered names, as the directory component.
   db.exec(`
@@ -43,19 +61,32 @@ export function profiles(db, data, transport = fetch) {
     );
     INSERT OR IGNORE INTO profile_counts SELECT 'main',day,completed FROM day_counts;
   `);
-  const list = () =>
+  const allProfiles = () =>
     db.prepare('SELECT id,name,provider FROM profiles WHERE retired IS NULL ORDER BY rowid').all();
   const live = new Map();
+  // 0.4.0 created a profile just by opening the connection dialog. Empty
+  // placeholders should neither take up a slot nor become the active account.
+  const keyHistory = db.prepare('SELECT 1 FROM keys WHERE profile_id=? LIMIT 1');
+  function list() {
+    return allProfiles().filter(({ id }) => {
+      const profile = live.get(id);
+      return profile.available || profile.run.savedKey() || keyHistory.get(id);
+    });
+  }
   function register(id, provider) {
     if (!Object.hasOwn(providers, provider)) throw Error('Unsupported account provider.');
     const directory = id === 'main' ? data : join(data, 'profiles', id);
-    const run = provider === 'codex' ? runner(directory) : apiProvider(provider, directory, transport);
+    const run = provider === 'codex' ? runner(directory) : inactiveProfile(provider, directory);
     const profile = {
       id,
       provider,
       ...providers[provider],
       run,
       changing: false,
+      requireAvailable() {
+        if (!profile.available)
+          throw fail(409, profile.label + ' is available inside Providers only. App keys are disabled.');
+      },
       defaults() {
         const row = db.prepare('SELECT model,effort FROM profiles WHERE id=? AND retired IS NULL').get(id);
         if (!row) throw fail(404, 'This profile has been removed. Reload the dashboard.');
@@ -71,19 +102,14 @@ export function profiles(db, data, transport = fetch) {
       async catalog(refresh = false) {
         try {
           return await run.models(refresh);
-        } catch (e) {
-          return {
-            connected: null,
-            unavailable: true,
-            models: [],
-            ...(e.status ? { error: e.message, status: e.status, retryAfter: e.retryAfter } : {}),
-          };
+        } catch {
+          return { connected: null, unavailable: true, models: [] };
         }
       },
     };
     live.set(id, profile);
   }
-  for (const { id, provider } of list()) register(id, provider);
+  for (const { id, provider } of allProfiles()) register(id, provider);
 
   function get(id) {
     if (!live.has(id)) throw fail(404, 'Unknown account profile. Reload the dashboard.');
@@ -99,7 +125,12 @@ export function profiles(db, data, transport = fetch) {
   function create(value, provider = 'codex') {
     if (typeof provider !== 'string' || !Object.hasOwn(providers, provider))
       throw fail(400, 'Choose a supported provider.');
-    if (live.size >= maxProfiles) throw fail(409, 'Remove an unused profile before adding another.');
+    if (!providers[provider].available)
+      throw fail(
+        409,
+        providers[provider].label + ' is available inside Providers only. App keys are disabled.'
+      );
+    if (list().length >= maxProfiles) throw fail(409, 'Remove an unused profile before adding another.');
     const id = randomUUID(),
       name = nameFor(value);
     db.prepare('INSERT INTO profiles(id,name,provider) VALUES(?,?,?)').run(id, name, provider);

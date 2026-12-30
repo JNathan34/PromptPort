@@ -10,17 +10,36 @@ Create a key under **API keys**, then open **Connect**. Your client needs a cust
 
 ## Choose a provider
 
-Open **Overview → Providers** to add a provider or switch profiles. Each app key belongs to the profile selected when you create it. Switching the dashboard never moves another app. Use a separate OpenAI-compatible connection and a new PromptPort app key for each provider.
+**ChatGPT** supports account sign-in. Choose **Overview → Connect ChatGPT**, open the OpenAI link or scan the QR code under **Scan on another device**, then enter your device code on OpenAI’s page. Once connected, send a test prompt and create a PromptPort app key. A model of `promptport-codex` uses the profile’s saved default. Each app key stays on the profile that issued it.
 
-| Profile | Default alias | Setup |
-| --- | --- | --- |
-| ChatGPT | `promptport-codex` | Choose **Connect ChatGPT** and follow OpenAI’s device sign-in. Existing profiles continue to use Codex. |
-| Gemini | `promptport-gemini` | Choose **Gemini → Add**. Create or select a [Google AI Studio key](https://aistudio.google.com/apikey) for a **Free Tier** project. Keep [billing](https://aistudio.google.com/projects) off. |
-| Claude | `promptport-claude` | Choose **Claude → Add** only if you have API access. Check [Console credits and billing](https://platform.claude.com/spending/billing), then create a [Console API key](https://platform.claude.com/keys/api-keys). |
+**Gemini and Claude Code** run inside the signed-in administrator dashboard. Use **Overview → Providers** or **Connect → Providers**. Opening an agent leaves the active ChatGPT profile and its app keys unchanged. If a service is missing, [update the Compose stack](install.md#signed-in-agents).
 
-Use the HTTPS or localhost dashboard to enter a provider key. **Check key and connect** verifies the model list without sending a chat. **Send test prompt** makes a real request. Once it works, open **API keys → Create key**. Paste only the new PromptPort key into the client. You can disconnect from Overview to remove the saved provider key from this installation. Revoke the upstream key at its issuer if needed.
+### Gemini
 
-**Avoid unexpected costs.** [Gemini API billing](https://aistudio.google.com/docs/billing) is separate from the Gemini chat plan. For Claude, [eligible plans include API credits](https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage), but free chat alone does not include them. Use an organization with only included credits, no auto-reload, no purchased balance and no invoicing. Skip Claude if unsure. PromptPort cannot verify billing settings or enforce a spending cap. If you enable paid usage at the provider later, existing keys may generate charges. Requests never fall back to a different provider.
+1. Select **Gemini → Connect with Google**. The first connection downloads Google’s official Antigravity CLI. Open the Google link or scan the QR code on a phone.
+2. Complete Google’s sign-in in your browser. Paste the one-time code or callback link into the same PromptPort window and choose **Finish sign-in**. If the link expires after five minutes, request a fresh one. Never paste a Google password or API key.
+3. Check the remaining [Antigravity allowance](https://antigravity.google/docs/plans/) for your account. Google sets eligibility and limits, which can differ from the Gemini website. The dashboard asks the CLI for this information without sending a model prompt.
+4. Choose **Chat with Gemini** and a model from your account. Ask a question, use **Stop** to interrupt a reply or **New chat** to start again. Closing the window ends the active chat. Reopen Gemini to refresh usage or sign out.
+
+The interface uses [Google’s official ACP integration](https://antigravity.google/docs/ide/extensions/acp/). It disables extra AI credits in the dedicated CLI settings and declines tool permissions. [Google’s terms](https://antigravity.google/terms/) prohibit turning this sign-in into a general inference proxy.
+
+### Claude Code
+
+1. Select **Claude**. Before installing, review [Anthropic’s hosting conditions](https://code.claude.com/docs/en/legal-and-compliance). Only proceed if they apply to your own installation and you meet them.
+2. Choose **Open Claude Code**. The native terminal handles setup. Pick a theme with the arrow keys and **Enter**, then choose the Claude account option for your subscription. Follow the official sign-in flow. Use your own eligible account and check its spending settings.
+3. Chat in the terminal. Type `/usage` for limits or `/logout` to disconnect. Closing the window ends the terminal but keeps the sign-in. You can also sign out from the provider panel.
+
+Both agents are personal interactive tools. They do not appear in `/v1/models`, accept PromptPort app keys or supply requests to other applications. Use ChatGPT for the [Chatbox connection](#chatbox-web). Each person should run their own installation.
+
+## Upgrading from 0.4.0
+
+ChatGPT sign-ins, PromptPort app keys and the server address stay the same. PromptPort no longer accepts provider API keys. Gemini and Claude profiles created in 0.4.0 cannot send requests, and their app keys never switch to another account. Empty profiles are hidden and don’t take a profile slot.
+
+If an old profile has a saved credential or app key history, select it using the **Account profile** menu. It is marked **inactive**.
+
+1. Open **API keys → Usage** to export any history you want to keep.
+2. On **Overview**, choose **Remove saved key** if present. This deletes the local copy. Revoke the original credential with its issuer too. Backups may contain earlier copies.
+3. Under **API keys**, revoke any remaining app keys. You can then remove the profile from **Settings → Account profiles**.
 
 ## Client address
 
@@ -91,7 +110,7 @@ A client using `promptport-codex` follows the dashboard’s saved model and effo
 - For images, select a model labelled **images**. Use PNG, JPEG or WebP. Chat Completions accepts `{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}}`. Responses accepts `{"type":"input_image","image_url":"data:image/png;base64,…"}`.
 - For documents, use UTF-8 plain text, Markdown, CSV or JSON. Chat Completions accepts `{"type":"file","file":{"filename":"notes.md","file_data":"data:text/markdown;base64,…"}}`. For Responses, use `{"type":"input_file","filename":"notes.md","file_data":"data:text/markdown;base64,…"}`. PDFs and office binaries are unsupported.
 - For object output, use `response_format.type = "json_schema"` with `response_format.json_schema.schema` in Chat Completions, or `text.format.type = "json_schema"` with `text.format.schema` in Responses. Choose an object schema supported by the selected provider. Validate the result in your app. Schemas and functions cannot be combined in one request.
-- Embeddings, audio, generated images, provider-hosted tools and multiple completions are outside this gateway. Sampling temperature is not forwarded. Gemini and Claude use `max_completion_tokens` or `max_tokens` for Chat Completions and `max_output_tokens` for Responses, defaulting to 8,192 and capped at 16,384. Codex does not take an output limit. A reply that reaches its limit has Chat Completions finish reason `length` or Responses status `incomplete`. These options cannot enforce a spending limit.
+- Embeddings, audio, generated images, provider-hosted tools and multiple completions are outside this gateway. Sampling temperature is not forwarded. Codex does not accept a client-defined output token limit.
 
 ### Client functions
 
@@ -110,7 +129,7 @@ Send up to 32 distinct function tools. For Responses, a tool can look like this.
 }
 ```
 
-For Chat Completions, put the name, description and parameters inside `{"type":"function","function":{…}}`. Use automatic tool choice or `"none"`. Forced selection, strict argument validation and parallel calls are unsupported. The gateway returns at most one requested function per turn. When functions are enabled, streamed text is buffered until the provider chooses between text and a function. For Gemini, preserve the full function call including any `extra_content.google.thought_signature` when sending back results.
+For Chat Completions, put the name, description and parameters inside `{"type":"function","function":{…}}`. Use automatic tool choice or `"none"`. Forced selection, strict argument validation and parallel calls are unsupported. The gateway returns at most one requested function per turn. When functions are enabled, streamed text is buffered until the provider chooses between text and a function.
 
 1. Inspect the returned `function_call` item or assistant `tool_calls`. Treat names and arguments as untrusted. Check them against the expected schema and authorise the operation in your app.
 2. Execute allowed functions in your client. PromptPort never runs your functions.

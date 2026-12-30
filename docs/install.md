@@ -6,8 +6,7 @@
 2. Set `PP_LAN_BIND_IP` to your server’s private IPv4 address in the stack environment. Optionally set `PP_LAN_HOST_PORT` if port 8787 is taken. Do not forward the LAN port on your router.
 3. Deploy. From the same network, open `http://SERVER-IP:8787` (or your chosen port) and create your administrator. Do this promptly on a trusted network: the first local visitor can claim an uninitialised instance.
 4. For ChatGPT, open **Overview** and select **Connect ChatGPT**. Open the official OpenAI page and enter the displayed code. If you normally use Google, choose **Continue with Google** there. If OpenAI asks for device code authorisation, enable it in your ChatGPT security settings and retry. No terminal, API credit purchase, or Cloudflare email verification is needed for local setup.
-5. For Gemini or Claude, use **Overview → Providers** on HTTPS or localhost. Follow the [provider key and billing guide](clients.md#choose-a-provider). You can skip ChatGPT sign-in.
-6. Once connected, optionally run **Send test prompt**. Then use **API keys** and **Connect** to configure your client.
+5. Once connected, optionally run **Send test prompt**. Then use **API keys** and **Connect** to configure your client.
 
 ## Install from a local checkout
 
@@ -18,6 +17,19 @@ docker compose up -d --build
 ```
 
 The initial admin setup and ChatGPT sign-in are still done in the browser. Keep the LAN port off the public Internet. If you leave the LAN bind at its default, only the server itself can use it.
+
+## Signed-in agents
+
+New Compose installations start three services. Only `promptport` publishes ports. The optional Gemini and Claude Code services listen on separate private Unix sockets. They require Linux x64 or arm64. Allow about 2 GB of free disk space for both first-use downloads and additional room for account state. Each container has a 1 GB memory limit.
+
+**Existing installation** — keep the same project name, environment and `promptport-data` volume. Back up the volume and update the checked-out source, then run `docker compose up -d --build` or rebuild and redeploy the Git stack in Portainer. A signed dashboard update alone cannot add services, volumes or terminal assets. Check `docker compose ps` for three healthy services. Existing ChatGPT keys keep working independently.
+
+Open the HTTPS dashboard or use `http://localhost:8787` on the server. Plain HTTP on a LAN IP is disabled for the agent sign-in screens. From another machine you can also forward the LAN listener over SSH to localhost, provided the LAN listener and its configured origin permit it. Follow the [provider guide](clients.md#choose-a-provider).
+
+- Opening a provider panel checks availability. The first connect action downloads a pinned, integrity-checked binary from the vendor’s GitHub release or npm package. Outbound HTTPS to these sources and the provider’s sign-in and service endpoints is required.
+- The owner must meet [Anthropic’s requirements](https://code.claude.com/docs/en/legal-and-compliance) before installing and running Claude Code. PromptPort does not bundle the CLI, accept terms on the owner’s behalf or pay for usage.
+- Keep `gemini-account` and `claude-account` private. These volumes belong to the official tools and may contain sign-in data, settings and chat history. Stop the corresponding services before backing them up. They are separate from dashboard update snapshots. The two `*-link` volumes contain sockets and need no backup.
+- For a ChatGPT-only setup, build and start just the gateway with `docker compose up -d --build --no-deps promptport`. The other panels will show installation guidance. When adding agent services later, rebuild the full stack.
 
 ## Optional remote access
 
@@ -46,9 +58,9 @@ Use the sun or moon button to switch themes. Choose **Settings → Appearance �
 
 ## Optional account profiles
 
-**Main** uses your original Codex home, keys, model settings and activity. For another sign-in, open **Settings → Account profiles**, select the provider, enter a name and choose **Add profile**. Connect that account in Overview, then create its app keys. The selector appears above the dashboard when multiple profiles exist. Renaming a profile keeps its bindings. The selected profile affects dashboard views and newly created keys only.
+**Main** uses your original Codex home, keys, model settings and activity. For another sign-in, open **Settings → Account profiles**, enter a name and choose **Add profile**. Connect that account in Overview, then create its app keys. The selector appears above the dashboard when multiple profiles exist. Renaming a profile keeps its bindings. The selected profile affects dashboard views and newly created keys only.
 
-The same administrator manages up to five profiles. They share a request queue and keep separate credentials, model lists, defaults, app keys and usage. ChatGPT profiles each use a dedicated Codex process. Gemini and Claude profiles call the selected provider directly. There is no automatic account switching. If one account is unavailable, its apps must wait for that account. To move an app, create a new key in the destination profile and update the app. Revoke its old key.
+The same administrator manages up to five profiles. They share a request queue and keep separate credentials, model lists, defaults, app keys and usage. ChatGPT profiles each use a dedicated Codex process. There is no automatic account switching. If one account is unavailable, its apps must wait for that account. To move an app, create a new key in the destination profile and update the app. Revoke its old key.
 
 To remove an additional profile, export any usage history you need and revoke all of its active keys. Select that profile in Settings and choose **Remove**. This signs it out and hides the profile and its history. It does not erase historical rows or the profile directory from the private data volume. Main can be renamed or disconnected but cannot be removed.
 
@@ -58,13 +70,17 @@ Every app and dashboard test uses the same queue. Configure it in the stack envi
 
 | Setting | Default | Range | Purpose |
 | --- | --- | --- | --- |
-| `PP_CONCURRENCY` | `1` | 1–4 | Maximum active requests across all providers. |
+| `PP_CONCURRENCY` | `1` | 1–4 | Maximum active requests across all profiles. |
 | `PP_QUEUE_SIZE` | `8` | 0–32 | Waiting requests. Set to zero for immediate rejection when busy. |
 | `PP_QUEUE_TIMEOUT_MS` | `30000` | 1000–120000 | Longest time to wait for a slot, in milliseconds. |
 
-The server returns HTTP 429 with `Retry-After` when the queue is full or the wait expires. App keys also allow 30 requests per minute, including model discovery. After queueing, Codex turns have a 90-second timeout. Gemini and Claude model discovery allows 15 seconds and generation allows 180 seconds. Give client and proxy timeouts room for both the queue and the turn. Disable response buffering on an SSE proxy. More simultaneous turns increase memory use and share the same account allowance.
+The server returns HTTP 429 with `Retry-After` when the queue is full or the wait expires. App keys also allow 30 requests per minute, including model discovery. After queueing, Codex turns have a 90-second timeout. Give client and proxy timeouts room for both the queue and the turn. Disable response buffering on an SSE proxy. More simultaneous turns increase memory use and share the same account allowance.
 
 ## Update or recover
+
+**Adding signed-in agents?** Follow the [one-time Compose rebuild](#signed-in-agents).
+
+**Upgrading from 0.4.0?** Gemini and Claude provider-key connections stop working in 0.5.0. [Review the migration guide](clients.md#upgrading-from-040) before updating. ChatGPT device sign-in and app keys are unchanged.
 
 ### Update from the dashboard
 

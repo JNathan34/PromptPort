@@ -5,10 +5,6 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const providerFixture = {
-  NODE_OPTIONS: '--import=' + new URL('./provider-api.mjs', import.meta.url).href,
-};
-
 export async function gateway(t, settings = {}) {
   const tmp = await mkdtemp(join(tmpdir(), 'pp-fixture-'));
   const p = spawn(process.execPath, ['server.mjs'], {

@@ -12,14 +12,15 @@ Use Node.js 24:
 
 ```sh
 npm ci
+npm ci --ignore-scripts --prefix agents/terminal
 npm test
 ```
 
-Tests use a temporary database, a mock Codex process and simulated Gemini and Claude HTTP responses. Use only dummy keys with the provider fixture. No real accounts or API credits are required. For changes to client compatibility, cover both ordinary and streaming requests. Keep local environment files and databases out of commits.
+Tests use a temporary database, a mock Codex process, simulated agent services on private sockets and disposable profiles from the previous version. No real accounts or API credits are required. For changes to client compatibility, cover both ordinary and streaming requests. Keep local environment files and databases out of commits.
 
 ## Dashboard verification
 
-Install the Playwright browsers once, then run the checks you need.
+The second install above supplies local terminal assets for browser tests. Install the Playwright browsers once, then run the checks you need.
 
 ```sh
 npx playwright install chromium firefox webkit
@@ -28,7 +29,7 @@ npm run test:ui -- firefox
 npm run test:ui -- webkit
 ```
 
-The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation, provider setup, billing confirmation, key isolation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data. Regenerate the README images with `node scripts/previews.mjs docs/images --webp`. The preview server uses a temporary signing identity and simulated Codex account.
+The checks use temporary, loopback-only gateways. They exercise account setup, theme preferences, chart controls, key lifecycle, CSV exports, model tests, example generation, provider availability, inactive profile cleanup, key isolation and profile switching. Chromium also runs automated accessibility checks. Inspect the layout visually with `node scripts/previews.mjs <output-directory>`. The screenshots use synthetic data. Regenerate the README images with `node scripts/previews.mjs docs/images --webp`. The preview server uses a temporary signing identity and simulated Codex account.
 
 ## Publish a stable release
 

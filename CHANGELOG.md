@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- ChatGPT device sign-in, existing ChatGPT app keys and the Chatbox server address stay the same. **Providers** now shows local icons for all three providers.
+- Connect to Gemini through Google’s Antigravity CLI. Use a sign-in link or QR code, paste the one-time code, inspect remaining usage and chat in the dashboard.
+- Open the official Claude Code terminal with your own eligible account. The first download is opt-in. Each agent uses its own private Docker service and account volume.
+- [Rebuild the stack once](docs/install.md#signed-in-agents) to add the services. Both agents are interactive and stay outside the app-key API.
+- **Breaking change for 0.4.0 provider-key profiles.** Gemini and Claude connections using upstream API keys are disabled. Existing app keys on those profiles cannot make requests or switch to ChatGPT. Empty placeholders are hidden without deleting data. [Review past usage and remove old credentials](docs/clients.md#upgrading-from-040).
+
 ## 0.4.0
 
 - Choose **Providers** on Overview to add Gemini or Claude alongside ChatGPT. Each profile has separate credentials, models, app keys, defaults and activity. Up to five profiles can share the same gateway.

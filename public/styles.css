@@ -1066,19 +1066,33 @@ dialog {
 dialog::backdrop {
   background: #0007;
 }
+.provider-logo {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+[data-colour='dark'] .provider-logo[src='/chatgpt.svg'] {
+  filter: invert(1);
+}
 #provider-list {
   display: grid;
   gap: 9px;
   margin: 20px 0 15px;
 }
 #provider-list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
   width: 100%;
-  padding: 14px;
+  padding: 15px 16px;
   text-align: left;
   border-radius: 14px;
-  justify-content: space-between;
 }
-#provider-list button > span:first-child {
+#provider-list .provider-logo {
+  width: 28px;
+  height: 28px;
+}
+#provider-list button > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1090,41 +1104,28 @@ dialog::backdrop {
   margin-top: 3px;
 }
 #provider-list button > span:last-child {
-  flex-shrink: 0;
   font-size: 13px;
 }
-.billing-check {
-  display: flex;
-  gap: 10px;
-  padding: 13px;
-  border-radius: 12px;
-  background: var(--subtle);
-  margin: 16px 0;
-  align-items: flex-start;
-  cursor: pointer;
+@media (max-width: 440px) {
+  #provider-list button {
+    gap: 10px;
+    padding: 12px;
+  }
+  #provider-list .provider-logo {
+    width: 24px;
+    height: 24px;
+  }
 }
-.billing-check input {
-  flex: none;
-  width: 18px;
-  min-height: 18px;
-  margin: 2px 0 0;
-  accent-color: var(--accent);
+
+#provider-list button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
-#connect-save {
-  width: 100%;
+#provider-list button[aria-current] > span:last-child {
+  color: var(--mut);
+  font-weight: 500;
 }
-.buttonrow.provider-links {
-  gap: 8px 18px;
-  margin-top: 12px;
-}
-#usage-body > a {
-  display: inline-block;
-  margin-top: 12px;
-}
-.model-controls:has(> div[hidden]) {
-  grid-template-columns: minmax(0, 1fr);
-}
-#chatbox-host, #secure-connect, #profile-name {
+#chatbox-host, #profile-name {
   overflow-wrap: anywhere;
 }
 body:has(dialog[open]) {

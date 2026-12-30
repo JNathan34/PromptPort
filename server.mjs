@@ -13,6 +13,7 @@ import { parseRequest } from './request.mjs';
 import { createReply } from './reply.mjs';
 import pkg from './package.json' with { type: 'json' };
 import { keyPermissions, parseKeyPermissions } from './key-permissions.mjs';
+import { agentPath, agentAction, endAgents, terminalAssets } from './agent-bridge.mjs';
 process.umask(0o077);
 const data = resolve(process.env.PP_DATA || './data');
 mkdirSync(data, { recursive: true, mode: 0o700 });
@@ -73,7 +74,7 @@ const tokenTotals = `coalesce(sum(reported_input),0) AS reportedInput,coalesce(s
 
 const accounts = profiles(db, data);
 async function selectModel(account, requested, requestedEffort, inherit = true, images = false) {
-  const { automatic: autoModel, label, provider } = account;
+  const { automatic: autoModel, label } = account;
   if (typeof requested !== 'string' || !requested)
     throw fail(400, 'Select a model from the PromptPort model list.');
   if (
@@ -86,15 +87,9 @@ async function selectModel(account, requested, requestedEffort, inherit = true, 
   const useSaved = inherit && requested === autoModel;
   const id = useSaved ? saved.defaultModel : requested;
   const effort = requestedEffort === undefined ? (useSaved ? saved.defaultEffort : null) : requestedEffort;
-  if (provider === 'codex' && id === autoModel && !effort && !images)
-    return { model: undefined, effort: undefined };
+  if (id === autoModel && !effort && !images) return { model: undefined, effort: undefined };
   const catalog = await account.catalog();
-  if (catalog.unavailable)
-    throw fail(
-      catalog.status || 503,
-      catalog.error || 'The model list is temporarily unavailable.',
-      catalog.retryAfter
-    );
+  if (catalog.unavailable) throw fail(503, 'The Codex model list is temporarily unavailable.');
   if (!catalog.connected) throw fail(503, 'Connect ' + label + ' from the PromptPort dashboard.');
   const row = catalog.models.find((x) => (id === autoModel ? x.isDefault : x.id === id));
   if (!row)
@@ -150,9 +145,7 @@ const publicCookie = '__Host-promptport',
 const add = () => randomBytes(32).toString('base64url'),
   hash = (v) => createHash('sha256').update(v).digest('hex');
 // A pre-profile server must never accept another account's key on Main.
-// Older gateways must reject keys issued for providers they cannot route.
-const issueAppKey = (profile) =>
-  (profile === 'main' ? 'pp_' : accounts.get(profile).provider === 'codex' ? 'pp_v2_' : 'pp_v3_') + add();
+const issueAppKey = (profile) => (profile === 'main' ? 'pp_' : 'pp_v2_') + add();
 const sam = (a, b) =>
   typeof a === 'string' &&
   typeof b === 'string' &&
@@ -241,15 +234,27 @@ function step(secret, name, value) {
   return hit === null ? null : Math.floor(now / 30000) + hit;
 }
 const assets = new Map([
-  ...['icons', 'activity', 'examples', 'updates', 'providers'].map((name) => [
-    '/' + name + '.js',
-    [name + '.js', 'application/javascript'],
-  ]),
+  ...[
+    'icons',
+    'activity',
+    'examples',
+    'updates',
+    'providers',
+    'agents',
+    'gemini',
+    'terminal-client',
+    'terminal',
+  ].map((name) => ['/' + name + '.js', [name + '.js', 'application/javascript']]),
   ['/', ['index.html', 'text/html']],
+  ['/agents.css', ['agents.css', 'text/css']],
+  ['/terminal.html', ['terminal.html', 'text/html']],
   ['/app.js', ['app.js', 'application/javascript']],
   ['/theme.js', ['theme.js', 'application/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
-  ['/icon.svg', ['icon.svg', 'image/svg+xml']],
+  ...['icon', 'chatgpt', 'gemini', 'claude'].map((name) => [
+    '/' + name + '.svg',
+    [name + '.svg', 'image/svg+xml'],
+  ]),
 ]);
 const queue = createQueue();
 const updates = updateClient(shutdown);
@@ -388,7 +393,7 @@ function listener(isLAN) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     );
     if (req.ppSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const rawPath = (req.url || '').split('?')[0],
@@ -398,9 +403,25 @@ function listener(isLAN) {
     let leave;
     try {
       if (apiMethod && apiCors(req, res, apiMethod)) return;
-      leave = updates.enter(path, m, assets.has(path));
+      leave = updates.enter(path, m, assets.has(path) || terminalAssets.has(path));
+      if (m === 'GET' && terminalAssets.has(path)) {
+        let contents;
+        try {
+          contents = readFileSync(terminalAssets.get(path));
+        } catch {
+          throw fail(404, 'Rebuild the dashboard image to enable Claude Code.');
+        }
+        const mime = path.endsWith('.css') ? 'text/css' : 'application/javascript';
+        res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
+        return res.end(contents);
+      }
       if (m === 'GET' && assets.has(path)) {
         const [file, mime] = assets.get(path);
+        if (path === '/terminal.html')
+          res.setHeader(
+            'Content-Security-Policy',
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+          );
         res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
         return res.end(readFileSync(new URL('./public/' + file, import.meta.url)));
       }
@@ -478,6 +499,15 @@ function listener(isLAN) {
         const s = session(req);
         if (m !== 'GET') {
           csrf(req);
+          const agent = m === 'POST' && agentPath.exec(path);
+          if (agent) {
+            if (!req.ppSecure && !['localhost', '127.0.0.1', '[::1]'].includes(req.ppOrigin.hostname))
+              throw fail(403, 'Open your HTTPS dashboard or localhost to use signed-in agents.');
+            const [, provider, action] = agent;
+            const polling = ['io', 'read', 'progress'].includes(action);
+            rate((polling ? 'agent-poll:' : 'agent:') + s.id, polling ? 1200 : 60);
+            return send(res, await agentAction(s.id, provider, action, await body(req, 128000)));
+          }
           rate('admin:' + s.id, 30);
         }
         if (m === 'GET' && path === '/admin/updates') return send(res, updates.status());
@@ -489,6 +519,7 @@ function listener(isLAN) {
         }
         if (m === 'POST' && path === '/admin/logout') {
           db.prepare('DELETE FROM sessions WHERE digest=?').run(s.id);
+          endAgents(s.id);
           res.setHeader(
             'Set-Cookie',
             req.ppCookie +
@@ -523,6 +554,11 @@ function listener(isLAN) {
         const profile = req.headers['x-promptport-profile'] ?? 'main';
         const account = accounts.get(profile),
           run = account.run;
+        if (
+          (path.startsWith('/admin/keys') && (m === 'POST' || m === 'PATCH')) ||
+          (path.startsWith('/admin/provider/') && m !== 'GET' && path !== '/admin/provider/disconnect')
+        )
+          account.requireAvailable();
         if (path === '/admin/profiles') {
           if (m === 'POST') {
             const { name, provider } = await body(req);
@@ -623,18 +659,13 @@ function listener(isLAN) {
           }
         }
         if (m === 'POST' && path === '/admin/provider/connect') {
-          if (account.provider !== 'codex') {
-            rate('provider-connect:' + s.id, 10);
-            if (!req.ppSecure && !['localhost', '127.0.0.1', '[::1]'].includes(req.ppOrigin.hostname))
-              throw fail(403, 'Open the HTTPS dashboard or localhost to enter a provider key.');
-            const input = await body(req, 4096);
-            if (input.provider !== account.provider) throw fail(400, 'Check the selected provider.');
-            return await changeConnection(account, async () => {
-              const result = await run.connect(input);
-              account.save(result.model, null);
-              return send(res, { connected: true, model: result.model });
-            });
-          }
+          // Only start the official device flow. Old dashboards may still send a key.
+          if (
+            req.headers['content-type'] ||
+            req.headers['transfer-encoding'] ||
+            Number(req.headers['content-length'])
+          )
+            throw fail(400, 'Provider keys are not accepted. Refresh PromptPort to sign in.');
           rate('device', 4, 300000);
           try {
             const d = await changeConnection(account, () => run.begin());
@@ -773,15 +804,10 @@ function listener(isLAN) {
         // The bearer key is the only source of account selection for app calls.
         const account = accounts.get(k.profile),
           run = account.run;
+        account.requireAvailable();
         if (path === '/v1/models') {
           if (keyPermissions(k.scope).models !== 'read') throw fail(403, 'This key can’t list models.');
-          const { models, connected, unavailable, error, status, retryAfter } = await account.catalog();
-          if (account.provider !== 'codex' && !connected)
-            throw fail(
-              status || 503,
-              unavailable ? error || 'Could not load models.' : 'Connect ' + account.label + ' first.',
-              retryAfter
-            );
+          const { models } = await account.catalog();
           db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(), k.id);
           return send(res, {
             object: 'list',
@@ -797,7 +823,7 @@ function listener(isLAN) {
           if (keyPermissions(k.scope)[permission] !== 'write')
             throw fail(403, 'This key cannot use that endpoint.');
           const payload = await body(req, 4 * 1024 * 1024);
-          const request = parseRequest(payload, responses, account.provider);
+          const request = parseRequest(payload, responses);
           // An admin may have rotated, restricted or revoked the key during upload.
           const current = db
             .prepare('SELECT scope FROM keys WHERE id=? AND digest=? AND revoked IS NULL')
@@ -820,17 +846,8 @@ function listener(isLAN) {
                 request.images.length > 0
               );
               signal.throwIfAborted();
-              // Preserve the upstream HTTP error until generation actually starts.
-              if (account.provider === 'codex') reply = createReply(res, request);
-              const result = await run.complete(
-                { ...request, ...selected },
-                (text) => {
-                  reply ??= createReply(res, request);
-                  reply.onDelta(text);
-                },
-                signal
-              );
-              reply ??= createReply(res, request);
+              reply = createReply(res, request);
+              const result = await run.complete({ ...request, ...selected }, reply.onDelta, signal);
               recordCompletion(k.profile, k.id, result.usage);
               recorded = true;
               reply.finish(result);
