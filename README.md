@@ -111,4 +111,4 @@ Provider marks come from [Lobe Icons](https://github.com/lobehub/lobe-icons) und
 
 ## Licence
 
-No repository-wide licence has been granted. Provider icons have their own MIT notices, as described above.
+The original PromptPort source code is licensed under [MIT](LICENSE), with copyright retained by Jacob Nathan. The grant does not cover branding, screenshots or other media. Dependencies and provider icons retain their own licences and notices.
