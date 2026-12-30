@@ -16,7 +16,7 @@ test('the provider list offers account sign-in only and no longer accepts upstre
     assert.equal(providers[provider].available, false);
     const add = await g.call('/admin/profiles', 'POST', { provider, name: 'Test' });
     assert.equal(add.status, 409);
-    assert.match((await add.json()).error.message, /App keys are disabled/);
+    assert.match((await add.json()).error.message, /does not support account-based API access/);
     const malformed = await g.call('/admin/provider/connect', 'POST', {
       provider,
       apiKey: 'fixture-secret',
@@ -87,7 +87,7 @@ test('inactive profiles keep exports and revocation, with no inference, rotation
     ]) {
       const response = await g.call(path, method, data, token);
       assert.equal(response.status, 409);
-      assert.match((await response.json()).error.message, /App keys are disabled/);
+      assert.match((await response.json()).error.message, /does not support account-based API access/);
     }
     assert.equal(readFileSync(file, 'utf8'), 'fake-credential-never-forward');
     assert.equal((await admin('provider/disconnect', 'POST')).status, 200);
@@ -117,4 +117,57 @@ test('provider graphics are local, static SVGs', async (t) => {
     assert.doesNotMatch(source, /<script|<image|<foreignObject|\shref=|\son\w+=/i);
   }
   assert.equal((await g.call('/gemini.key')).status, 404);
+});
+
+test('no chat, terminal, sign-in or agent routes survive a dashboard upgrade', async (t) => {
+  const g = await gateway(t);
+  const index = await g.call('/');
+  assert.match(index.headers.get('content-security-policy'), /frame-src 'none'/);
+  assert.doesNotMatch(await index.text(), /agent-dialog|chatbox|terminal|iframe/i);
+  for (const asset of [
+    'agents.css',
+    'agents.js',
+    'gemini.js',
+    'terminal.html',
+    'terminal-client.js',
+    'terminal.js',
+    'xterm.css',
+    'xterm.js',
+    'fit.js',
+    'web-links.js',
+  ]) {
+    assert.equal((await g.call('/' + asset)).status, 404);
+  }
+  await g.setup();
+  for (const provider of ['gemini', 'claude']) {
+    for (const action of ['status', 'prepare', 'login', 'verify', 'start', 'prompt', 'io', 'logout']) {
+      assert.equal((await g.call('/admin/agents/' + provider + '/' + action, 'POST', {})).status, 404);
+    }
+    const denied = await g.call('/admin/keys', 'POST', {
+      name: 'Wrong provider',
+      provider,
+      permissions: { mode: 'all' },
+    });
+    assert.equal(denied.status, 409);
+    assert.doesNotMatch(await denied.text(), /pp_/);
+  }
+  assert.deepEqual(await g.json('/admin/keys'), []);
+  const { token } = await g.json('/admin/keys', 'POST', {
+    provider: 'codex',
+    name: 'Supported',
+    permissions: { mode: 'all' },
+  });
+  const models = (await g.json('/v1/models', 'GET', null, token)).data;
+  assert.ok(models.some((m) => m.id === 'promptport-codex'));
+  assert.ok(!models.some((m) => /gemini|claude/i.test(m.id)));
+  for (const model of ['promptport-gemini', 'promptport-claude']) {
+    const unsupported = await g.call(
+      '/v1/chat/completions',
+      'POST',
+      { model, messages: [{ role: 'user', content: 'Test' }] },
+      token
+    );
+    assert.equal(unsupported.status, 400);
+  }
+  assert.equal((await g.json('/admin/overview')).lifetimeCalls, 0);
 });

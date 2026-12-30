@@ -9,8 +9,6 @@ flowchart LR
   runner -.->|"Text or a requested client function"| gateway
   gateway -.->|"JSON or streamed events"| client
   admin["Admin dashboard"] -->|"Sign-in setup, keys, defaults, usage"| gateway
-  gateway -->|"Admin session only · private socket"| gemini["Google Antigravity agent"]
-  gateway -->|"Admin session only · private socket"| claude["Claude Code terminal"]
 ```
 
 - **App keys stay separate from provider credentials.** A client receives a PromptPort key, which the gateway stores as a hash. It never receives the admin login, device credentials or upstream API keys.
@@ -23,15 +21,9 @@ flowchart LR
 - **Usage has two sources.** Codex allowance is reported by the provider when available. Local per-key totals store reported token counts and separately labelled estimates. See [Usage](usage.md).
 - **Local setup and remote sign-in are separate.** The LAN listener can create the first admin. The remote listener cannot. If you expose the service, route HTTPS to the configured remote listener only. See [Install](install.md).
 
-## Interactive agents
+## Provider availability
 
-The dashboard uses same-origin, session-protected POST requests with no browser API CORS grant. Each worker gets a derived owner ID and a random window ID. Only one window can control an agent at once. Taking over starts a fresh session and discards the previous output. Each worker has its own non-root container with an empty temporary workspace and a separate private account volume. The gateway mounts only its socket volume read-only. Workers never receive a PromptPort session cookie, app key or direct access to the dashboard database.
-
-The Gemini service delegates sign-in and account storage to Google’s unmodified Antigravity executable. It reads quota with the CLI usage command and opens a conversation over the Agent Client Protocol. The UI lists only Gemini choices reported by that session. File, shell and MCP client capabilities are absent. Permission requests are declined. The chat displays answer chunks as text.
-
-The Claude service starts the unmodified Claude Code terminal in safe mode with built-in model tools disabled. A sandboxed frame renders the session with locally served xterm.js assets. Only a private message channel connects that frame to the dashboard. Terminal packets are acknowledged in sequence so a transport retry cannot submit a line twice. All CLI authentication choices stay in the native interface.
-
-The official tools can retain state in their account volumes. PromptPort stores no agent prompts, codes or terminal transcript in its SQLite database. A Compose rebuild updates the worker code, pins and terminal assets.
+Model discovery and request execution use the provider bound to the app key. The Settings editor and Connect share the same model catalogue and saved defaults. The dashboard can explain unavailable providers without contacting them. The server has no chat or terminal endpoints, worker sockets or mounted Gemini or Claude accounts. Old clients asking to create a key for another provider receive an error before any key is written.
 
 ## Server updates
 

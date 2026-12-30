@@ -1,39 +1,7 @@
-x-agent: &agent
-  build: ./agents
-  restart: unless-stopped
-  init: true
-  network_mode: bridge
-  pull_policy: build
-  read_only: true
-  tmpfs:
-    - /tmp:size=256m,mode=1777
-    - /work:size=64m,uid=1000,gid=1000,mode=0700
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-  pids_limit: 128
-  mem_limit: 1g
-
 services:
-  gemini:
-    <<: *agent
-    image: promptport-gemini:0.5.0
-    environment:
-      PP_AGENT: gemini
-    volumes:
-      - gemini-account:/account
-      - gemini-link:/link
-  claude:
-    <<: *agent
-    image: promptport-claude:0.5.0
-    environment:
-      PP_AGENT: claude
-    volumes:
-      - claude-account:/account
-      - claude-link:/link
   promptport:
-    depends_on: [gemini, claude]
     build: .
-    image: promptport-local:0.5.0
+    image: promptport-local:0.6.0
     restart: unless-stopped
     init: true
     network_mode: "${PP_NETWORK_MODE:-bridge}"
@@ -51,8 +19,6 @@ services:
       - "${PP_REMOTE_BIND_IP:-127.0.0.1}:${PP_REMOTE_HOST_PORT:-18787}:8787"
     volumes:
       - promptport-data:/data
-      - gemini-link:/run/promptport/gemini:ro
-      - claude-link:/run/promptport/claude:ro
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
@@ -69,7 +35,3 @@ services:
       retries: 3
 volumes:
   promptport-data:
-  gemini-account:
-  gemini-link:
-  claude-account:
-  claude-link:

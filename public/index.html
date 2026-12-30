@@ -8,7 +8,6 @@
     <link rel="icon" href="/icon.svg" />
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/agents.css" />
     <script src="/app.js" type="module"></script>
   </head>
   <body>
@@ -62,18 +61,10 @@
             <h2 id="providers-title">AI providers</h2>
             <button class="quiet compact-btn" id="providers-close">Close</button>
           </div>
-          <p>Use ChatGPT with your apps, or chat here with Gemini and Claude Code.</p>
+          <p>Each API key uses the account on its profile.</p>
           <div id="provider-list"></div>
-          <p class="micro">Manage ChatGPT profiles in <a href="#security" id="provider-settings">Settings</a>.</p>
+          <p class="micro">Manage models and profiles in <a href="#security" id="provider-settings">Settings</a>.</p>
           <p id="providers-error" role="status" class="error"></p>
-        </dialog>
-        <dialog id="agent-dialog" aria-labelledby="agent-title">
-          <div class="card-row">
-            <h2 id="agent-title"></h2>
-            <button class="quiet compact-btn" id="agent-close">Close</button>
-          </div>
-          <div id="agent-body"></div>
-          <p id="agent-error" class="error" role="alert"></p>
         </dialog>
         <div id="overview" class="view">
           <header class="heading-row">
@@ -307,9 +298,9 @@
                 files and client functions.
               </p>
               <details>
-                <summary>Chatbox</summary>
-                <p>Choose OpenAI. Paste your PromptPort app key and use
-                  <strong id="chatbox-host"></strong> as API Host. Choose Fetch, then pick a listed model.</p>
+                <summary>OpenAI-compatible apps</summary>
+                <p>Choose OpenAI, enter your PromptPort key and set the base URL above.
+                  If the app adds /v1 automatically, leave it off the URL.</p>
               </details>
               <details>
                 <summary>Open WebUI</summary>
@@ -396,8 +387,12 @@
         <div id="security" class="view">
           <header>
             <h1>Settings</h1>
-            <p>Manage your server, account and preferences.</p>
+            <p>Manage your models, account and server.</p>
           </header>
+          <section class="panel" id="provider-models" aria-labelledby="provider-models-title">
+            <h2 id="provider-models-title"><i data-icon="settings"></i>Models</h2>
+            <div id="model-sources"></div>
+          </section>
           <section class="panel" id="updates" aria-labelledby="updates-title">
             <div class="card-row">
               <h2 id="updates-title"><i data-icon="download"></i>Server updates</h2>

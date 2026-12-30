@@ -12,15 +12,14 @@ Use Node.js 24:
 
 ```sh
 npm ci
-npm ci --ignore-scripts --prefix agents/terminal
 npm test
 ```
 
-Tests use a temporary database, a mock Codex process, simulated agent services on private sockets and disposable profiles from the previous version. No real accounts or API credits are required. For changes to client compatibility, cover both ordinary and streaming requests. Keep local environment files and databases out of commits.
+Tests use a temporary database, a mock Codex process, and disposable profiles from earlier versions. No real accounts or API credits are required. For changes to client compatibility, cover both ordinary and streaming requests. Keep local environment files and databases out of commits.
 
 ## Dashboard verification
 
-The second install above supplies local terminal assets for browser tests. Install the Playwright browsers once, then run the checks you need.
+Install the Playwright browsers once, then run the checks you need.
 
 ```sh
 npx playwright install chromium firefox webkit

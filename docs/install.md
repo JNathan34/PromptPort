@@ -18,18 +18,15 @@ docker compose up -d --build
 
 The initial admin setup and ChatGPT sign-in are still done in the browser. Keep the LAN port off the public Internet. If you leave the LAN bind at its default, only the server itself can use it.
 
-## Signed-in agents
+## Upgrading from 0.5.0
 
-New Compose installations start three services. Only `promptport` publishes ports. The optional Gemini and Claude Code services listen on separate private Unix sockets. They require Linux x64 or arm64. Allow about 2 GB of free disk space for both first-use downloads and additional room for account state. Each container has a 1 GB memory limit.
+Version 0.6.0 runs a single `promptport` service. An in-dashboard update disables the old chat, terminal and sign-in routes, but the dashboard cannot remove containers or sign you out of other services.
 
-**Existing installation** — keep the same project name, environment and `promptport-data` volume. Back up the volume and update the checked-out source, then run `docker compose up -d --build` or rebuild and redeploy the Git stack in Portainer. A signed dashboard update alone cannot add services, volumes or terminal assets. Check `docker compose ps` for three healthy services. Existing ChatGPT keys keep working independently.
+1. If you still have the 0.5.0 dashboard, sign out of Google and Claude there if you want to end those sessions. Otherwise, review your authorised devices and connections with the providers.
+2. Keep your existing project name, `.env` file and `promptport-data` volume. Back up your installation privately. In the old project, stop the `gemini` and `claude` services. With the old Compose file still in place, use `docker compose stop gemini claude` and `docker compose rm -f gemini claude`. Neither command removes named volumes.
+3. Pull the new source and run `docker compose up -d --build promptport`, or rebuild the existing stack in Portainer. Confirm the gateway is healthy and the two older services are stopped. Check your existing account and key in the dashboard.
 
-Open the HTTPS dashboard or use `http://localhost:8787` on the server. Plain HTTP on a LAN IP is disabled for the agent sign-in screens. From another machine you can also forward the LAN listener over SSH to localhost, provided the LAN listener and its configured origin permit it. Follow the [provider guide](clients.md#choose-a-provider).
-
-- Opening a provider panel checks availability. The first connect action downloads a pinned, integrity-checked binary from the vendor’s GitHub release or npm package. Outbound HTTPS to these sources and the provider’s sign-in and service endpoints is required.
-- The owner must meet [Anthropic’s requirements](https://code.claude.com/docs/en/legal-and-compliance) before installing and running Claude Code. PromptPort does not bundle the CLI, accept terms on the owner’s behalf or pay for usage.
-- Keep `gemini-account` and `claude-account` private. These volumes belong to the official tools and may contain sign-in data, settings and chat history. Stop the corresponding services before backing them up. They are separate from dashboard update snapshots. The two `*-link` volumes contain sockets and need no backup.
-- For a ChatGPT-only setup, build and start just the gateway with `docker compose up -d --build --no-deps promptport`. The other panels will show installation guidance. When adding agent services later, rebuild the full stack.
+The new gateway has no access to the former `gemini-account` and `claude-account` volumes. Stopping the containers leaves these volumes intact and does not revoke sign-ins. Keep them private as they may contain credentials, settings, and conversations. The update snapshot covers the dashboard database only. Avoid removing volumes when updating your server.
 
 ## Optional remote access
 
@@ -46,7 +43,7 @@ No domain is needed on your LAN. For a public hostname, use your own domain or H
 
 ## Browser clients
 
-`PP_BROWSER_ORIGINS` is a comma-separated list of trusted browser origins. It defaults to `https://web.chatboxai.app`. For example, to keep [Chatbox Web](clients.md#chatbox-web) and add your own web client, set `PP_BROWSER_ORIGINS=https://web.chatboxai.app,https://chat.example.com`. Use exact HTTPS origins or local HTTP origins including any non-default port. Omit paths and wildcards. Set an empty value to disable cross-origin browser access. Recreate the container after changing the environment.
+`PP_BROWSER_ORIGINS` is a comma-separated list of trusted browser origins. It defaults to `https://web.chatboxai.app`. To add your own web client alongside the default, set `PP_BROWSER_ORIGINS=https://web.chatboxai.app,https://chat.example.com`. Use exact HTTPS origins or local HTTP origins including any non-default port. Omit paths and wildcards. Set an empty value to disable cross-origin browser access. Recreate the container after changing the environment.
 
 This setting only affects browser access to the three bearer-key API routes. It grants no dashboard access, sends no session cookies and does not restrict server-side clients. Each request still needs its own key. A browser may block an HTTPS page from contacting an HTTP server on your LAN. Use an HTTPS gateway for hosted web clients.
 
@@ -78,9 +75,9 @@ The server returns HTTP 429 with `Retry-After` when the queue is full or the wai
 
 ## Update or recover
 
-**Adding signed-in agents?** Follow the [one-time Compose rebuild](#signed-in-agents).
+**Upgrading from 0.5.0?** [Retire the old services](#upgrading-from-050) when rebuilding the project.
 
-**Upgrading from 0.4.0?** Gemini and Claude provider-key connections stop working in 0.5.0. [Review the migration guide](clients.md#upgrading-from-040) before updating. ChatGPT device sign-in and app keys are unchanged.
+**Upgrading from 0.4.0?** Gemini and Claude provider-key connections are inactive. [Review the migration guide](clients.md#upgrading-from-040) before updating. ChatGPT device sign-in and app keys are unchanged.
 
 ### Update from the dashboard
 

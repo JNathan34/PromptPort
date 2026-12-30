@@ -262,7 +262,7 @@ async function draw() {
   }
   chooser.onchange = () => switchProfile(chooser.value).catch((e) => output('notice', e.message));
   const { label, available, automatic } = state.providers[current.provider];
-  const updateKeyHint = providerPanel({ state, current, switchProfile, api, signal });
+  const updateKeyHint = providerPanel({ state, current, switchProfile, signal });
   const source = available ? 'Codex' : label;
   get('profile-name-input').value = current.name;
   get('remove-profile').hidden = current.id === 'main';
@@ -426,6 +426,15 @@ async function draw() {
     const label =
       selected?.name ||
       (catalog.defaultModel === automatic ? 'Codex automatic' : catalog.defaultModel + ' (not listed)');
+    if (loadedModels)
+      output(
+        'settings-model',
+        catalog.unavailable
+          ? 'Models unavailable'
+          : !catalog.connected
+            ? 'Connect in Overview'
+            : label + (catalog.defaultEffort ? ' · ' + effortName(catalog.defaultEffort) : '')
+      );
     output(
       'model-default',
       !loadedModels
@@ -477,7 +486,10 @@ async function draw() {
       showEfforts(previousEffort);
       showSelectedModel();
     } catch (e) {
-      if (request === modelLoad) output('model-list-state', 'Couldn’t load models. Try refreshing the list.');
+      if (request === modelLoad && !signal.aborted) {
+        output('model-list-state', 'Couldn’t load models. Try refreshing the list.');
+        output('settings-model', 'Models unavailable');
+      }
     }
   }
   picker.addEventListener('change', () => {
@@ -960,7 +972,7 @@ async function draw() {
         dialog.close();
         return;
       }
-      const data = await api('keys', 'POST', payload);
+      const data = await api('keys', 'POST', { ...payload, provider: current.provider });
       get('key-filter').value = 'active';
       get('key-search').value = '';
       reveal(data);

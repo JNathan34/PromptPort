@@ -1,5 +1,4 @@
 node_modules/
-agents/terminal/node_modules/
 data/
 .env
 *.db*

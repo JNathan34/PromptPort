@@ -1,11 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- Choose your ChatGPT model and thinking effort from **Settings → Models** or **Connect**. Both pages share the same editor and saved profile default.
+- Gemini and Claude show their API key availability in Settings. Only supported providers can issue a key. A request that names a different provider from the active profile fails before key creation.
+- Removed the built-in chat, Claude terminal, related routes, downloads and extra Compose services. Existing ChatGPT accounts, keys, model IDs, browser clients and endpoint permissions stay unchanged.
+- [Retire the old services](docs/install.md#upgrading-from-050) when updating a 0.5.0 installation. Back up private volumes. The dashboard update alone cannot stop containers.
+
 ## 0.5.0
 
 - ChatGPT device sign-in, existing ChatGPT app keys and the Chatbox server address stay the same. **Providers** now shows local icons for all three providers.
 - Connect to Gemini through Google’s Antigravity CLI. Use a sign-in link or QR code, paste the one-time code, inspect remaining usage and chat in the dashboard.
 - Open the official Claude Code terminal with your own eligible account. The first download is opt-in. Each agent uses its own private Docker service and account volume.
-- [Rebuild the stack once](docs/install.md#signed-in-agents) to add the services. Both agents are interactive and stay outside the app-key API.
+- [Rebuild the stack once](https://github.com/JNathan34/PromptPort/blob/v0.5.0/docs/install.md#signed-in-agents) to add the services. Both agents are interactive and stay outside the app-key API.
 - **Breaking change for 0.4.0 provider-key profiles.** Gemini and Claude connections using upstream API keys are disabled. Existing app keys on those profiles cannot make requests or switch to ChatGPT. Empty placeholders are hidden without deleting data. [Review past usage and remove old credentials](docs/clients.md#upgrading-from-040).
 
 ## 0.4.0

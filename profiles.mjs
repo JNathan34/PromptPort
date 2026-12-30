@@ -85,7 +85,7 @@ export function profiles(db, data) {
       changing: false,
       requireAvailable() {
         if (!profile.available)
-          throw fail(409, profile.label + ' is available inside Providers only. App keys are disabled.');
+          throw fail(409, profile.label + ' does not support account-based API access in PromptPort.');
       },
       defaults() {
         const row = db.prepare('SELECT model,effort FROM profiles WHERE id=? AND retired IS NULL').get(id);
@@ -128,7 +128,7 @@ export function profiles(db, data) {
     if (!providers[provider].available)
       throw fail(
         409,
-        providers[provider].label + ' is available inside Providers only. App keys are disabled.'
+        providers[provider].label + ' does not support account-based API access in PromptPort.'
       );
     if (list().length >= maxProfiles) throw fail(409, 'Remove an unused profile before adding another.');
     const id = randomUUID(),

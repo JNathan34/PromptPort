@@ -1,4 +1,13 @@
-import { openAgent } from './agents.js';
+const unavailable = {
+  gemini: {
+    reason: 'Google doesn’t support sharing your Gemini allowance with PromptPort.',
+    docs: 'https://aistudio.google.com/docs/google-ai-plan-in-other-apps',
+  },
+  claude: {
+    reason: 'Anthropic doesn’t let PromptPort use Claude subscriptions for API calls.',
+    docs: 'https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use',
+  },
+};
 
 function providerLogo(provider) {
   const image = document.createElement('img');
@@ -9,20 +18,32 @@ function providerLogo(provider) {
   return image;
 }
 
-export function providerPanel({ state, current, switchProfile, api, signal }) {
+export function providerPanel({ state, current, switchProfile, signal }) {
   const get = (id) => document.getElementById(id);
   const menu = get('providers-dialog'),
     list = get('provider-list');
   const { label, available } = state.providers[current.provider];
   for (const id of ['provider-title', 'model-provider']) get(id).before(providerLogo(current.provider));
   get('provider-title').textContent = label;
-  get('chatbox-host').textContent = new URL(state.remoteBase || state.base).origin;
   const keyHint = () => {
     get('app-key-help').textContent = available
       ? 'Keys created here use ' + label + ' on the “' + current.name + '” profile.'
       : 'This profile is inactive. You can still export past usage and revoke old keys.';
+    if (available) get('settings-profile').textContent = current.name;
   };
-  keyHint();
+
+  function explain(row) {
+    menu.close();
+    const focus = () => {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'center' });
+    };
+    if (location.hash === '#security') focus();
+    else {
+      window.addEventListener('hashchange', focus, { once: true, signal });
+      location.hash = 'security';
+    }
+  }
 
   for (const button of document.querySelectorAll('[data-providers]')) {
     button.onclick = () => {
@@ -32,6 +53,16 @@ export function providerPanel({ state, current, switchProfile, api, signal }) {
   }
   get('providers-close').onclick = get('provider-settings').onclick = () => menu.close();
   for (const [provider, meta] of Object.entries(state.providers)) {
+    const settings = document.createElement('div');
+    settings.className = 'model-source';
+    settings.id = 'source-' + provider;
+    const name = document.createElement('strong');
+    name.textContent = meta.label;
+    const description = document.createElement('div');
+    description.className = 'source-description';
+    settings.append(providerLogo(provider), name, description);
+    get('model-sources').append(settings);
+
     const row = document.createElement('div');
     const button = document.createElement('button');
     const title = document.createElement('span'),
@@ -48,7 +79,7 @@ export function providerPanel({ state, current, switchProfile, api, signal }) {
     if (meta.available) {
       const selected = current.provider === provider;
       const target = selected ? current : state.profiles.find((p) => p.provider === provider);
-      hint.textContent = 'App keys · Codex allowance';
+      hint.textContent = 'API keys · Codex allowance';
       action.textContent = selected ? 'Current' : 'Open';
       if (selected) button.setAttribute('aria-current', 'true');
       button.onclick = async () => {
@@ -62,23 +93,72 @@ export function providerPanel({ state, current, switchProfile, api, signal }) {
           get(menu.open ? 'providers-error' : 'notice').textContent = e.message;
         }
       };
+      const edit = document.createElement('button');
+      edit.className = 'sub compact-btn';
+      settings.append(edit);
+      if (!selected) {
+        description.textContent = 'Switch to your ChatGPT profile to manage models.';
+        edit.textContent = 'Switch profile';
+        edit.onclick = () => button.click();
+        continue;
+      }
+      const profile = document.createElement('span'),
+        saved = document.createElement('span');
+      profile.id = 'settings-profile';
+      saved.id = 'settings-model';
+      saved.textContent = 'Checking default…';
+      description.append(profile, ' · ', saved);
+      // Connect and Settings share the same editor, so model, effort and test results
+      // stay in sync across navigation without a second catalog request.
+      const editor = get('models');
+      const next = editor.nextElementSibling;
+      const slot = document.createElement('div');
+      slot.id = 'model-editor';
+      slot.hidden = true;
+      settings.after(slot);
+      edit.setAttribute('aria-controls', slot.id);
+      edit.setAttribute('aria-expanded', 'false');
+      edit.textContent = 'Edit models';
+      const placeEditor = () => {
+        if (location.hash === '#security' && !slot.hidden) slot.append(editor);
+        else if (editor.parentNode === slot) next.before(editor);
+      };
+      edit.onclick = () => {
+        slot.hidden = !slot.hidden;
+        edit.setAttribute('aria-expanded', String(!slot.hidden));
+        edit.textContent = slot.hidden ? 'Edit models' : 'Hide models';
+        placeEditor();
+      };
+      window.addEventListener('hashchange', placeEditor, { signal });
       continue;
     }
 
-    hint.textContent = provider === 'gemini' ? 'Google sign-in · Chat here' : 'Claude Code · Chat here';
-    action.textContent = 'Open';
-    button.setAttribute('aria-haspopup', 'dialog');
-    button.onclick = () => {
-      menu.close();
-      openAgent({ provider, logo: providerLogo(provider), api, signal, remoteBase: state.remoteBase });
-    };
+    const { reason, docs } = unavailable[provider];
+    const info = document.createElement('a');
+    info.href = docs;
+    info.target = '_blank';
+    info.rel = 'noopener noreferrer';
+    info.textContent = 'Learn why';
+    info.setAttribute('aria-label', 'Learn why ' + meta.label + ' is unavailable');
+    description.append(reason, ' ', info);
+    settings.tabIndex = -1;
+    settings.setAttribute('role', 'group');
+    settings.setAttribute('aria-label', meta.label + ' models');
+    const badge = document.createElement('span');
+    badge.className = 'tag';
+    badge.textContent = 'Unavailable';
+    settings.append(badge);
+    hint.textContent = 'API keys unavailable';
+    action.textContent = 'Details';
+    button.onclick = () => explain(settings);
   }
+  keyHint();
 
   if (!available) {
     get('open-key').hidden = true;
     get('status').textContent = 'Inactive';
     get('provider-help').textContent =
-      'To sign in, open ' + label + ' in Providers. Older app keys for this profile no longer work.';
+      'Older ' + label + ' keys are inactive. You can remove the saved key and export past usage.';
     get('allowance-title').textContent = 'Previous connection';
     get('usage-body').textContent = 'Past activity is still available. This profile cannot send requests.';
     get('integration').querySelector('header p').textContent =

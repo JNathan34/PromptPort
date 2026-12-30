@@ -2,12 +2,10 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
-import { agentFixtures } from '../fixtures/agents.mjs';
 import { previousProfiles } from '../fixtures/previous-profiles.mjs';
 
 export async function checkProviders(browser, output) {
-  const agents = await agentFixtures();
-  const original = await previousProfiles(null, false, agents.settings);
+  const original = await previousProfiles(null, false);
   const { g } = original;
   const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
   const page = await context.newPage();
@@ -75,20 +73,23 @@ export async function checkProviders(browser, output) {
       );
       await check(width === 320 ? 'providers-small' : 'providers');
       for (const [provider, providerHost] of [
-        ['gemini', 'antigravity.google'],
+        ['gemini', 'aistudio.google.com'],
         ['claude', 'code.claude.com'],
       ]) {
         const selector = '[data-provider=' + provider + ']';
-        await wait(selector, 'Chat here');
+        await wait(selector, 'API keys unavailable');
         await page.locator(selector).focus();
         await page.keyboard.press('Enter');
-        await wait('#agent-dialog', provider === 'gemini' ? 'Connect with Google' : 'Open Claude Code');
-        await click('.agent-why summary');
-        const source = await page.locator('.agent-why a').getAttribute('href');
+        const row = '#source-' + provider;
+        await wait(row, 'Unavailable');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'source-' + provider);
+        const source = await page.locator(row + ' a').getAttribute('href');
         assert.equal(new URL(source).origin, 'https://' + providerHost);
-        assert.equal(await page.locator('#agent-dialog input:not([type=checkbox])').count(), 0);
+        assert.equal(await page.locator(row + ' :is(button,input,select)').count(), 0);
+        assert.equal(await page.locator('iframe, #agent-dialog, #chatbox-host').count(), 0);
+        assert.equal(await page.locator('#provider-models .provider-logo').count(), 3);
         await check(provider + '-' + scheme);
-        await click('#agent-close');
+        await click('nav a[href="#overview"]');
         await click('#show-providers');
       }
       await page.keyboard.press('Escape');
@@ -96,87 +97,47 @@ export async function checkProviders(browser, output) {
       assert.equal(await page.inputValue('#profile-choice'), 'main');
       await wait('#status', 'Connected');
     }
-    assert(writes.every((url) => /\/agents\/(gemini|claude)\/(status|close)$/.test(url)));
+    assert.deepEqual(writes, []);
+    await click('nav a[href="#security"]');
+    await click('#source-codex button');
+    await page.locator('#model-editor #model-picker').waitFor();
+    await page.selectOption('#model-picker', 'fixture-luna');
+    await page.selectOption('#effort-picker', 'low');
+    await check('settings-edit-small');
+    await click('#saveModel');
+    await wait('#settings-model', 'Fixture Luna');
+    await wait('#model-result', 'Default saved');
     await page.setViewportSize({ width: 1280, height: 850 });
-    await click('#show-providers');
-    await click('[data-provider=gemini]');
-    await page.getByRole('button', { name: 'Connect with Google' }).click();
-    await page.locator('#agent-code').waitFor();
-    assert.match(await page.locator('.agent-qr').getAttribute('src'), /^data:image\/png;base64,/);
-    assert.match(
-      await page.locator('#agent-body > .btn').getAttribute('href'),
-      /^https:\/\/accounts.google.com/
-    );
-    await page.fill('#agent-code', 'wrong');
-    await click('.agent-login button[type=submit]');
-    await wait('#agent-error', 'Invalid test code');
-    assert.equal(await page.inputValue('#agent-code'), '');
-    await page.getByRole('button', { name: 'Get a new link' }).click();
-    await page.fill('#agent-code', 'fixture-success');
-    await click('.agent-login button[type=submit]');
-    await wait('.agent-window', '78% left');
-    assert.equal(await page.locator('#agent-code').count(), 0);
-    await page.getByRole('button', { name: 'Chat with Gemini' }).click();
-    for (const [n, message] of ['Hello', '<b>Hi</b>'].entries()) {
-      await page.fill('.agent-composer textarea', message);
-      await click('.agent-composer button[type=submit]');
-      await wait('.agent-answer', 'Reply ' + (n + 1) + ' to ' + message);
-    }
-    assert.equal(await page.locator('.agent-answer b').count(), 0);
-    await page.fill('.agent-composer textarea', 'slow');
-    await click('.agent-composer button[type=submit]');
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
-    await wait('.agent-answer', 'Stopped');
-    await page.setViewportSize({ width: 320, height: 720 });
-    await check('gemini-chat-small');
-    await page.getByRole('button', { name: 'New chat' }).click();
-    await wait('.agent-log', 'Ask Gemini');
-    await click('#agent-close');
-    await click('#show-providers');
-    await click('[data-provider=gemini]');
-    await wait('.agent-window', '78% left');
-    page.once('dialog', (d) => d.accept());
-    await page.locator('#agent-dialog').getByRole('button', { name: 'Sign out' }).click();
-    await wait('#agent-body', 'Connect with Google');
-    await click('#agent-close');
-    await page.setViewportSize({ width: 1280, height: 850 });
-    await click('#show-providers');
-    await click('[data-provider=claude]');
-    const launch = page.getByRole('button', { name: 'Open Claude Code' });
-    await launch.waitFor();
-    assert(await launch.isDisabled());
-    await click('.agent-consent input');
-    await launch.click();
-    const frame = page.frameLocator('#agent-dialog iframe');
-    await frame.locator('.xterm-rows').filter({ hasText: 'Welcome to Claude Code' }).waitFor();
-    await frame.locator('.xterm-screen').click();
-    await page.keyboard.type('abc');
-    await frame.locator('.xterm-rows').filter({ hasText: 'Received input' }).waitFor();
-    await page.setViewportSize({ width: 320, height: 720 });
-    await click('.agent-terminal button:first-child');
-    assert(agents.events.includes('terminal input'));
-    await click('#agent-close');
-    await page.setViewportSize({ width: 1280, height: 850 });
-    console.log(
-      'Verified simulated Google sign-in, allowance, chat, stop, sign-out and native terminal transport.'
-    );
+    await check('settings-edit');
     await click('nav a[href="#integration"]');
+    await page.locator('#integration #models').waitFor();
+    assert.equal(await page.inputValue('#model-picker'), 'fixture-luna');
+    assert.equal(await page.inputValue('#effort-picker'), 'low');
+    await page.selectOption('#model-picker', 'promptport-codex');
+    await click('#saveModel');
+    await wait('#model-result', 'Default saved');
+    await click('nav a[href="#security"]');
+    await wait('#settings-model', 'Codex automatic');
+    await click('#source-codex button');
+    assert.equal(await page.locator('#models:visible').count(), 0);
+    await click('nav a[href="#integration"]');
+    await page.locator('#integration #models').waitFor();
+    assert.equal(await page.locator('#models').count(), 1);
     await wait('#model-provider', 'OpenAI models');
     assert.equal(await page.locator('#models img.provider-logo').getAttribute('src'), '/chatgpt.svg');
     await click('#integration [data-providers]');
-    assert.equal(await page.locator('.provider-reason:visible').count(), 0);
+    assert.equal(await page.locator('#providers-dialog [data-provider]').count(), 3);
     await click('[data-provider=codex]');
     await wait('#provider-title', 'ChatGPT');
     await click('#test');
     await wait('#device', 'Test passed');
     assert.deepEqual(errors, []);
     console.log(
-      'Verified three local logos, keyboard explanations, no provider-key setup, stale selection recovery and working ChatGPT.'
+      'Verified provider icons, Settings model selection, key availability, stale profile recovery and ChatGPT.'
     );
   } finally {
     await context.close();
     await original.close();
-    await agents.close();
   }
   const previous = await previousProfiles(null);
   const old = await browser.newPage({ viewport: { width: 390, height: 821 } });

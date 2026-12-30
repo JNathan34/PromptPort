@@ -13,7 +13,6 @@ import { parseRequest } from './request.mjs';
 import { createReply } from './reply.mjs';
 import pkg from './package.json' with { type: 'json' };
 import { keyPermissions, parseKeyPermissions } from './key-permissions.mjs';
-import { agentPath, agentAction, endAgents, terminalAssets } from './agent-bridge.mjs';
 process.umask(0o077);
 const data = resolve(process.env.PP_DATA || './data');
 mkdirSync(data, { recursive: true, mode: 0o700 });
@@ -234,20 +233,11 @@ function step(secret, name, value) {
   return hit === null ? null : Math.floor(now / 30000) + hit;
 }
 const assets = new Map([
-  ...[
-    'icons',
-    'activity',
-    'examples',
-    'updates',
-    'providers',
-    'agents',
-    'gemini',
-    'terminal-client',
-    'terminal',
-  ].map((name) => ['/' + name + '.js', [name + '.js', 'application/javascript']]),
+  ...['icons', 'activity', 'examples', 'updates', 'providers'].map((name) => [
+    '/' + name + '.js',
+    [name + '.js', 'application/javascript'],
+  ]),
   ['/', ['index.html', 'text/html']],
-  ['/agents.css', ['agents.css', 'text/css']],
-  ['/terminal.html', ['terminal.html', 'text/html']],
   ['/app.js', ['app.js', 'application/javascript']],
   ['/theme.js', ['theme.js', 'application/javascript']],
   ['/styles.css', ['styles.css', 'text/css']],
@@ -393,7 +383,7 @@ function listener(isLAN) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     );
     if (req.ppSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const rawPath = (req.url || '').split('?')[0],
@@ -403,25 +393,9 @@ function listener(isLAN) {
     let leave;
     try {
       if (apiMethod && apiCors(req, res, apiMethod)) return;
-      leave = updates.enter(path, m, assets.has(path) || terminalAssets.has(path));
-      if (m === 'GET' && terminalAssets.has(path)) {
-        let contents;
-        try {
-          contents = readFileSync(terminalAssets.get(path));
-        } catch {
-          throw fail(404, 'Rebuild the dashboard image to enable Claude Code.');
-        }
-        const mime = path.endsWith('.css') ? 'text/css' : 'application/javascript';
-        res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
-        return res.end(contents);
-      }
+      leave = updates.enter(path, m, assets.has(path));
       if (m === 'GET' && assets.has(path)) {
         const [file, mime] = assets.get(path);
-        if (path === '/terminal.html')
-          res.setHeader(
-            'Content-Security-Policy',
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
-          );
         res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
         return res.end(readFileSync(new URL('./public/' + file, import.meta.url)));
       }
@@ -499,15 +473,6 @@ function listener(isLAN) {
         const s = session(req);
         if (m !== 'GET') {
           csrf(req);
-          const agent = m === 'POST' && agentPath.exec(path);
-          if (agent) {
-            if (!req.ppSecure && !['localhost', '127.0.0.1', '[::1]'].includes(req.ppOrigin.hostname))
-              throw fail(403, 'Open your HTTPS dashboard or localhost to use signed-in agents.');
-            const [, provider, action] = agent;
-            const polling = ['io', 'read', 'progress'].includes(action);
-            rate((polling ? 'agent-poll:' : 'agent:') + s.id, polling ? 1200 : 60);
-            return send(res, await agentAction(s.id, provider, action, await body(req, 128000)));
-          }
           rate('admin:' + s.id, 30);
         }
         if (m === 'GET' && path === '/admin/updates') return send(res, updates.status());
@@ -519,7 +484,6 @@ function listener(isLAN) {
         }
         if (m === 'POST' && path === '/admin/logout') {
           db.prepare('DELETE FROM sessions WHERE digest=?').run(s.id);
-          endAgents(s.id);
           res.setHeader(
             'Set-Cookie',
             req.ppCookie +
@@ -730,8 +694,11 @@ function listener(isLAN) {
           return send(res, { key, range, first, through: today(), rows, totals });
         }
         if (m === 'POST' && path === '/admin/keys') {
-          const b = await body(req),
-            perms = parseKeyPermissions(b);
+          const b = await body(req);
+          // A stale or mismatched provider selection must never issue a key on the active account.
+          if (b?.provider !== undefined && b.provider !== account.provider)
+            throw fail(409, 'This provider does not match the current account profile.');
+          const perms = parseKeyPermissions(b);
           const name = validateName(b.name);
           if (!perms) throw fail(400, 'Choose a permission preset and allow at least one endpoint.');
           if (accounts.get(profile).changing) throw fail(409, 'Wait for the account change to finish.');

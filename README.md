@@ -12,7 +12,7 @@
 
 **Use your ChatGPT account in OpenAI-compatible apps.** PromptPort runs on your server. Sign in with ChatGPT using a QR code or device link, then give each app its own PromptPort key. Requests use the signed-in account’s Codex allowance. No separate provider API key is required.
 
-**Want to chat directly?** Open **Overview → Providers**. Sign in with Google for Gemini, or open the official Claude Code terminal with your own eligible account. These personal sessions run inside PromptPort. Only ChatGPT supplies app keys for clients such as Chatbox. [See how sign-in works](docs/clients.md#choose-a-provider).
+**Set a default model in [Settings → Models](docs/clients.md#models-and-thinking-effort).** You can choose the model and thinking effort for each ChatGPT profile there or in Connect. [Check provider availability](docs/clients.md#choose-a-provider) before setting up a new client.
 
 ## Dashboard
 
@@ -24,9 +24,9 @@
 Choose **Light**, **Dark** or **System** in Settings. Collapse the sidebar for more room on a desktop, or use the bottom navigation on your phone. Switch the activity chart between lines and bars to inspect requests and tokens.
 
 <details>
-<summary><strong>Account sign-in</strong> · ChatGPT, Gemini and Claude</summary>
+<summary><strong>Providers</strong> · Account and API key availability</summary>
 
-![Provider menu showing ChatGPT app keys and direct chat with Gemini and Claude Code](docs/images/providers.webp)
+![Provider menu showing ChatGPT app keys and availability for Gemini and Claude](docs/images/providers.webp)
 
 </details>
 
@@ -64,7 +64,7 @@ Choose **Light**, **Dark** or **System** in Settings. Collapse the sidebar for m
 
 ## Quick start
 
-Use a Linux server with Docker Compose. App keys require a ChatGPT account with Codex access. For Gemini or Claude Code alone, [enable the agent services](docs/install.md#signed-in-agents) and follow the first two steps below. Portainer is optional. This preview is for one administrator on a trusted private network. Use HTTPS for remote access.
+Use a Linux server with Docker Compose. App keys require a ChatGPT account with Codex access. Portainer is optional. This preview is for one administrator on a trusted private network. Use HTTPS for remote access.
 
 1. **Deploy the stack.** In Portainer, create a stack from this Git repository, branch `main`, file `compose.yaml`. Set `PP_LAN_BIND_IP` to your server’s **private** IP. The default host port is `8787`.
 2. **Create your admin account.** From the same network, open `http://YOUR-SERVER-IP:8787`. Finish setup before sharing access. Optional authenticator verification is under **Settings**.
@@ -77,7 +77,7 @@ See the [full installation guide](docs/install.md) for a local checkout, client 
 
 Open **Settings → Server updates**. When a new signed release is available, choose **Update to** followed by the new version number. PromptPort finishes existing requests, backs up the database, restarts and reconnects your dashboard. It restores the previous version if the new one fails its startup checks. Only an administrator can start an installation.
 
-**Adding Gemini or Claude Code to an older installation?** [Rebuild the Compose stack once](docs/install.md#signed-in-agents) to add the two private services. A dashboard update alone can’t add containers. Read the [0.4.0 migration notes](docs/clients.md#upgrading-from-040) if you have provider API keys.
+**Upgrading from 0.5.0?** [Retire the old Gemini and Claude services](docs/install.md#upgrading-from-050). A dashboard update removes their screens but cannot stop old containers. [Earlier provider keys](docs/clients.md#upgrading-from-040) remain inactive.
 
 **Already running a version before 0.3.0?** Back up the private data volume and [rebuild the stack once](docs/install.md#update-or-recover) to install the updater. Future app updates use the button. A release that needs a different base image or runtime will tell you to rebuild.
 
@@ -85,10 +85,9 @@ Open **Settings → Server updates**. When a new signed release is available, ch
 
 | Feature | What it does |
 | --- | --- |
-| **Direct chat** | Connect Google by link or QR code and view your Antigravity allowance. Open Claude Code in a private terminal. |
 | **App keys** | Create, search, rename, rotate or revoke a key. Allow model discovery, Chat Completions and Responses separately. |
 | **Account profiles** | Manage up to five profiles. Each key stays on its issuing profile, with independent defaults and activity. |
-| **Models and thinking effort** | Discover Codex models, choose a default and test it. Codex also offers supported effort levels. |
+| **Models and thinking effort** | Choose a model and effort in Settings or Connect. Test access before changing your default. |
 | **Usage** | Track requests and tokens over 7 or 30 days, check Codex allowance and export per-key activity as CSV. Estimated tokens are labelled. |
 | **Server management** | Install signed releases from Settings, check the running version and add two-step verification. |
 | **Client compatibility** | Model discovery, streaming, inline images, UTF-8 documents, JSON schemas and client functions. Copy examples for JSON, cURL, Python or JavaScript. |
@@ -100,7 +99,7 @@ Open **Settings → Server updates**. When a new signed release is available, ch
 - Model discovery shows what Codex lists. A listing does not guarantee access or free usage. **Test model** sends one request.
 - By default one request runs and up to eight wait for a turn. Each client supplies its conversation history and handles function calls. PromptPort stores aggregate usage without prompt transcripts.
 - **Upgrading from 0.1.x?** Existing keys keep their endpoints. A key that previously had full access appears as Restricted until you explicitly enable Responses or select All.
-- Keep the data and account volumes private. They hold sign-ins, any credentials retained from older installations and potentially agent conversation history.
+- Keep server data, earlier account volumes and backups private. They may hold credentials and activity from older installations.
 
 ## Project links
 

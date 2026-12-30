@@ -2,10 +2,6 @@
 
 **Codex allowance** on Overview shows the signed-in account’s remaining percentages and reset times when OpenAI reports them. If a 0.4.0 profile is inactive, use **API keys → Usage** to view and export historical totals.
 
-**Gemini** shows remaining Antigravity percentages and reset times when Google supplies them. Open **Providers → Gemini** and choose **Refresh**. The CLI usage check sends no model message. If Google omits a reading, the panel shows that the allowance is unavailable.
-
-**Claude Code** reports usage through `/usage` in its own terminal. Limits and any extra spending depend on the account and Anthropic’s settings. Neither interactive agent adds to the ChatGPT app counters.
-
 **Activity** shows completed app requests or tokens. It opens with a 30-day line chart. Use the chart icon to switch to bars or choose **7 days** for a shorter view. Hover, tap or use the arrow keys on the chart to inspect a specific day. The chart style is saved in the current browser. Dates are in UTC.
 
 ![Request activity and Codex allowance in dark mode](images/overview.webp)

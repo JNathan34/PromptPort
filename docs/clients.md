@@ -12,24 +12,12 @@ Create a key under **API keys**, then open **Connect**. Your client needs a cust
 
 **ChatGPT** supports account sign-in. Choose **Overview → Connect ChatGPT**, open the OpenAI link or scan the QR code under **Scan on another device**, then enter your device code on OpenAI’s page. Once connected, send a test prompt and create a PromptPort app key. A model of `promptport-codex` uses the profile’s saved default. Each app key stays on the profile that issued it.
 
-**Gemini and Claude Code** run inside the signed-in administrator dashboard. Use **Overview → Providers** or **Connect → Providers**. Opening an agent leaves the active ChatGPT profile and its app keys unchanged. If a service is missing, [update the Compose stack](install.md#signed-in-agents).
+**Settings → Models** shows which providers can issue standard app keys. Only ChatGPT is enabled. Opening the details of another provider leaves your current profile and its defaults unchanged.
 
-### Gemini
+- **Gemini**. [Google’s subscription pilot](https://aistudio.google.com/docs/google-ai-plan-in-other-apps) covers a list of eligible apps that excludes PromptPort. [Google’s Antigravity FAQ](https://antigravity.google/docs/faq/) also rules out using its sign-in for a general model gateway.
+- **Claude**. [Anthropic’s authentication rules](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use) exclude routing third-party app requests through a personal Claude login. Any [included API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) are separate from chat usage.
 
-1. Select **Gemini → Connect with Google**. The first connection downloads Google’s official Antigravity CLI. Open the Google link or scan the QR code on a phone.
-2. Complete Google’s sign-in in your browser. Paste the one-time code or callback link into the same PromptPort window and choose **Finish sign-in**. If the link expires after five minutes, request a fresh one. Never paste a Google password or API key.
-3. Check the remaining [Antigravity allowance](https://antigravity.google/docs/plans/) for your account. Google sets eligibility and limits, which can differ from the Gemini website. The dashboard asks the CLI for this information without sending a model prompt.
-4. Choose **Chat with Gemini** and a model from your account. Ask a question, use **Stop** to interrupt a reply or **New chat** to start again. Closing the window ends the active chat. Reopen Gemini to refresh usage or sign out.
-
-The interface uses [Google’s official ACP integration](https://antigravity.google/docs/ide/extensions/acp/). It disables extra AI credits in the dedicated CLI settings and declines tool permissions. [Google’s terms](https://antigravity.google/terms/) prohibit turning this sign-in into a general inference proxy.
-
-### Claude Code
-
-1. Select **Claude**. Before installing, review [Anthropic’s hosting conditions](https://code.claude.com/docs/en/legal-and-compliance). Only proceed if they apply to your own installation and you meet them.
-2. Choose **Open Claude Code**. The native terminal handles setup. Pick a theme with the arrow keys and **Enter**, then choose the Claude account option for your subscription. Follow the official sign-in flow. Use your own eligible account and check its spending settings.
-3. Chat in the terminal. Type `/usage` for limits or `/logout` to disconnect. Closing the window ends the terminal but keeps the sign-in. You can also sign out from the provider panel.
-
-Both agents are personal interactive tools. They do not appear in `/v1/models`, accept PromptPort app keys or supply requests to other applications. Use ChatGPT for the [Chatbox connection](#chatbox-web). Each person should run their own installation.
+PromptPort has no paid fallback or provider-key form. See the [0.5.0 upgrade notes](install.md#upgrading-from-050) if you previously used a built-in chat.
 
 ## Upgrading from 0.4.0
 
@@ -47,11 +35,9 @@ Use a base URL the client’s backend can reach. Localhost in a container points
 
 For **Open WebUI**, open Admin Panel → Settings → Connections. Add an OpenAI connection with the base URL and key. Allow **Models** and **Chat Completions**. Refresh model discovery if only the old entry appears.
 
-## Chatbox Web
+## Browser apps
 
-In **Settings → Model Provider → OpenAI**, paste a PromptPort key with **Models** and **Chat Completions** access. Use your HTTPS origin for **API Host**, for example `https://promptport.example.com`. Chatbox adds the path itself. Check that the preview ends in `/v1/chat/completions` with only one `/v1`. Choose **Fetch** to discover models, then **Check** and select a model your server lists.
-
-PromptPort 0.3.2 and later allow `https://web.chatboxai.app` by default. For other apps that call the gateway directly from the browser, configure [browser origins](install.md#browser-clients). Only give keys to clients you trust. For SDKs and server-side apps, use the full base URL ending in `/v1`.
+Give keys only to trusted clients. Set the [allowed browser origins](install.md#browser-clients) on the server. Some clients add `/v1` to the host automatically. Check that the final path contains exactly one `/v1`, as in `/v1/chat/completions`. Client-side discovery needs **Models** access and sending messages needs the appropriate write permission.
 
 If a browser reports a network error, check that the proxy forwards `OPTIONS` without a login or redirect and preserves CORS headers on errors and streams. A successful preflight returns 204. The actual call sends `Authorization: Bearer YOUR_KEY` and still checks its permissions.
 
@@ -99,7 +85,7 @@ Supply a string or a list of message items in `input`. Replay prior output items
 
 ## Models and thinking effort
 
-The dashboard lists text models reported by the selected provider. The catalogue is cached for up to two minutes. A listing does not guarantee plan access. **Test model** sends a short request using the selected settings and consumes allowance without adding to an app key’s totals.
+Open **Settings → Models → ChatGPT → Edit models** or **Connect → OpenAI models**. Both views share one editor. Select a model and thinking effort, then choose **Set as default**. The dashboard lists text models reported by Codex. The catalogue is cached for up to two minutes. A listing does not guarantee plan access. **Test model** sends a short request using the selected settings and consumes allowance without adding to an app key’s totals.
 
 A client using `promptport-codex` follows the dashboard’s saved model and effort. To restore native selection, choose **Automatic** and **Model default**, then save. A named client model uses that model’s own default effort. Override the effort with `reasoning_effort` in Chat Completions or `reasoning.effort` in Responses. Use a level listed for the chosen model.
 
