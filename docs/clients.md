@@ -12,6 +12,14 @@ Use a base URL the client’s backend can reach. Localhost in a container points
 
 For **Open WebUI**, open Admin Panel → Settings → Connections. Add an OpenAI connection with the base URL and key. Allow **Models** and **Chat Completions**. Refresh model discovery if only the old entry appears.
 
+## Chatbox Web
+
+In **Settings → Model Provider → OpenAI**, paste a PromptPort key with **Models** and **Chat Completions** access. Use your HTTPS origin for **API Host**, for example `https://promptport.example.com`. Chatbox adds the path itself. Check that the preview ends in `/v1/chat/completions` with only one `/v1`. Choose **Fetch** to discover models, then **Check** and select a model your server lists.
+
+PromptPort 0.3.2 and later allow `https://web.chatboxai.app` by default. For other apps that call the gateway directly from the browser, configure [browser origins](install.md#browser-clients). Only give keys to clients you trust. For SDKs and server-side apps, use the full base URL ending in `/v1`.
+
+If a browser reports a network error, check that the proxy forwards `OPTIONS` without a login or redirect and preserves CORS headers on errors and streams. A successful preflight returns 204. The actual call sends `Authorization: Bearer YOUR_KEY` and still checks its permissions.
+
 ## App keys
 
 | Permission | Method and path | Action |

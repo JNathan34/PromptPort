@@ -314,6 +314,52 @@ function cancelKey(id, match = () => true) {
   );
 }
 
+const apiMethods = new Map([
+  ['/v1/models', 'GET'],
+  ['/v1/chat/completions', 'POST'],
+  ['/v1/responses', 'POST'],
+]);
+const browserOrigins = new Set();
+for (const entry of (process.env.PP_BROWSER_ORIGINS ?? 'https://web.chatboxai.app').split(',')) {
+  if (!entry.trim()) continue;
+  const url = new URL(entry.trim());
+  if (
+    (url.protocol !== 'https:' && !(url.protocol === 'http:' && localAddress(url.hostname))) ||
+    url.hostname.includes('*') ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash ||
+    url.username ||
+    url.password
+  )
+    throw Error('PP_BROWSER_ORIGINS must contain only HTTPS or local HTTP origins.');
+  browserOrigins.add(url.origin);
+}
+
+// Cross-origin access is confined to bearer-only routes. Never grant access to
+// cookies or let the browser's preflight consume a key's rate limit.
+function apiCors(req, res, method) {
+  const origin = req.headers.origin,
+    allowed = browserOrigins.has(origin);
+  res.setHeader('Vary', 'Origin');
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Expose-Headers', 'Retry-After, WWW-Authenticate');
+  }
+  if (req.method !== 'OPTIONS') return false;
+  if (!allowed) throw fail(403, 'Browser origin not allowed.');
+  if (req.headers['access-control-request-method'] !== method)
+    throw fail(405, 'Unsupported preflight method.');
+  res.setHeader('Access-Control-Allow-Methods', method);
+  // Authorization requires an explicit entry. The wildcard covers additional
+  // non-credentialed client headers such as the SDK's X-Stainless-* metadata.
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, *');
+  res.setHeader('Access-Control-Max-Age', '600');
+  res.writeHead(204);
+  res.end();
+  return true;
+}
+
 function listener(isLAN) {
   return http.createServer(async (req, res) => {
     req.ppOrigin = isLAN ? localOrigin(req) : publicOrigin;
@@ -335,10 +381,13 @@ function listener(isLAN) {
       "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
     );
     if (req.ppSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-    const path = (req.url || '').split('?')[0],
+    const rawPath = (req.url || '').split('?')[0],
+      path = rawPath.startsWith('/v1/') ? rawPath.replace(/\/$/, '') : rawPath,
       m = req.method;
+    const apiMethod = apiMethods.get(path);
     let leave;
     try {
+      if (apiMethod && apiCors(req, res, apiMethod)) return;
       leave = updates.enter(path, m, assets.has(path));
       if (m === 'GET' && assets.has(path)) {
         const [file, mime] = assets.get(path);
@@ -673,19 +722,23 @@ function listener(isLAN) {
           return send(res, { ok: true });
         }
       }
-      if (['/v1/models', '/v1/chat/completions', '/v1/responses'].includes(path)) {
-        const match = /^Bearer (pp_(?:v2_)?[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '');
+      if (apiMethod) {
+        const match = /^Bearer +(pp_(?:v2_)?[A-Za-z0-9_-]{43})$/i.exec(req.headers.authorization || '');
         const k =
           match &&
           db
             .prepare('SELECT id,scope,profile_id AS profile FROM keys WHERE digest=? AND revoked IS NULL')
             .get(hash(match[1]));
-        if (!k) throw fail(401, 'Invalid or revoked PromptPort key.');
+        if (!k) {
+          res.setHeader('WWW-Authenticate', 'Bearer realm="PromptPort"');
+          throw fail(401, 'Invalid or revoked PromptPort key.');
+        }
+        if (m !== apiMethod) throw fail(405, 'Unsupported HTTP method for this endpoint.');
         rate('key:' + k.id, 30);
         // The bearer key is the only source of account selection for app calls.
         const account = accounts.get(k.profile),
           run = account.run;
-        if (m === 'GET' && path === '/v1/models') {
+        if (path === '/v1/models') {
           if (keyPermissions(k.scope).models !== 'read') throw fail(403, 'This key can’t list models.');
           const { models } = await account.catalog();
           db.prepare('UPDATE keys SET last_used=? WHERE id=?').run(Date.now(), k.id);
@@ -697,7 +750,7 @@ function listener(isLAN) {
             ],
           });
         }
-        if (m === 'POST' && path !== '/v1/models') {
+        if (m === 'POST') {
           const responses = path === '/v1/responses';
           const permission = responses ? 'responses' : 'chatCompletions';
           if (keyPermissions(k.scope)[permission] !== 'write')
@@ -741,10 +794,10 @@ function listener(isLAN) {
             }
           });
         }
-        throw fail(405, 'Unsupported HTTP method for this endpoint.');
       }
       throw fail(404, 'Not found.');
     } catch (e) {
+      if (apiMethod && e.status === 405) res.setHeader('Allow', apiMethod + ', OPTIONS');
       if (e.retryAfter && !res.headersSent) res.setHeader('Retry-After', String(e.retryAfter));
       if (!res.headersSent && !res.destroyed)
         send(

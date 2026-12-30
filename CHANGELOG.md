@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Fix Chatbox Web connection checks, model discovery and streaming. Browser preflight no longer requires an API key. Every actual API call still requires a valid key with permission for that endpoint.
+- Set `PP_BROWSER_ORIGINS` to allow other trusted browser apps. The default allows only Chatbox Web. Dashboard sessions stay separate.
+- Accept the Bearer scheme regardless of capitalisation and allow a trailing slash on API routes. Browser clients can read authentication errors and retry delays.
+
 ## 0.3.1
 
 - Introduce a new PromptPort mark and monochrome light and dark themes across sign-in, Overview, API keys, Connect and Settings.

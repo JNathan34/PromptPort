@@ -1,7 +1,7 @@
 services:
   promptport:
     build: .
-    image: promptport-local:0.3.1
+    image: promptport-local:0.3.2
     restart: unless-stopped
     init: true
     network_mode: "${PP_NETWORK_MODE:-bridge}"
@@ -12,6 +12,7 @@ services:
       PP_QUEUE_TIMEOUT_MS: "${PP_QUEUE_TIMEOUT_MS:-30000}"
       PP_ORIGIN: "${PP_ORIGIN:-}"
       PP_LAN_ORIGIN: "${PP_LAN_ORIGIN:-}"
+      PP_BROWSER_ORIGINS: "${PP_BROWSER_ORIGINS-https://web.chatboxai.app}"
     pull_policy: build
     ports:
       - "${PP_LAN_BIND_IP:-127.0.0.1}:${PP_LAN_HOST_PORT:-8787}:8788"

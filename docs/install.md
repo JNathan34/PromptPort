@@ -31,6 +31,12 @@ No domain is needed on your LAN. For a public hostname, use your own domain or H
 | `PP_REMOTE_BIND_IP` | `127.0.0.1` | Host interface the reverse proxy can reach |
 | `PP_REMOTE_HOST_PORT` | `18787` | Port for the remote listener on the host |
 
+## Browser clients
+
+`PP_BROWSER_ORIGINS` is a comma-separated list of trusted browser origins. It defaults to `https://web.chatboxai.app`. For example, to keep [Chatbox Web](clients.md#chatbox-web) and add your own web client, set `PP_BROWSER_ORIGINS=https://web.chatboxai.app,https://chat.example.com`. Use exact HTTPS origins or local HTTP origins including any non-default port. Omit paths and wildcards. Set an empty value to disable cross-origin browser access. Recreate the container after changing the environment.
+
+This setting only affects browser access to the three bearer-key API routes. It grants no dashboard access, sends no session cookies and does not restrict server-side clients. Each request still needs its own key. A browser may block an HTTPS page from contacting an HTTP server on your LAN. Use an HTTPS gateway for hosted web clients.
+
 ## Dashboard preferences
 
 Use the sun or moon button to switch themes. Choose **Settings → Appearance → System** to follow the device again. On desktop, use the sidebar button beside the PromptPort logo to switch between labels and icons. On phones, Overview, API keys, Connect and Settings are at the bottom of the screen. Preferences are saved in the browser.

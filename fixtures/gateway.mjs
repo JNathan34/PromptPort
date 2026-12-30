@@ -16,6 +16,7 @@ export async function gateway(t, settings = {}) {
       PP_DATA: tmp,
       PP_ORIGIN: '',
       PP_LAN_ORIGIN: '',
+      PP_BROWSER_ORIGINS: undefined,
       CODEX_BIN: join(process.cwd(), 'fixtures', 'codex.cjs'),
       PP_CONCURRENCY: '1',
       PP_QUEUE_SIZE: '8',
